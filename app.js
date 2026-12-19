@@ -2488,7 +2488,7 @@ function settingsGroupHtml(g){
     + (pinSet() ? '<div class="fld"><span class="lbl">Автоблокировка</span><div class="seg" id="st-al">'+[[0,'Сразу'],[1,'1 мин'],[5,'5 мин'],[15,'15 мин'],[-1,'Выкл']].map(x => '<button type="button" data-v="'+x[0]+'" class="'+(autolockMin() === x[0] ? 'on' : '')+'">'+x[1]+'</button>').join('')+'</div><span class="hint" style="margin:0">Если приложение свёрнуто дольше этого времени, при возврате снова нужен код. Пока свёрнуто, содержимое скрыто.</span></div>' : '')
     + (SEC.decoy ? '' : '<div class="btn-row">' + (pinSet() ? '<button type="button" class="btn sm" data-s="pin-set">Сменить код</button><button type="button" class="btn sm danger-o" data-s="alarm">Тревога'+(auxRec() ? ' (вкл.)' : '')+'</button><button type="button" class="btn sm danger-o" data-s="pin-off">Выключить код</button>' : '<button type="button" class="btn sm primary" data-s="pin-set">Включить код-пароль</button>') + '</div>');
   if (g === 'data') return (SEC.decoy ? '' : '<p style="margin:0">Всё хранится только на этом устройстве и никуда не отправляется. Чтобы перенести задачи на другое устройство, выгрузите файл, передайте его любым способом (Telegram, почта, AirDrop) и загрузите там.</p>'
-    + '<div class="btn-row"><button type="button" class="btn sm" data-s="backup">'+ic('download', 16)+'Выгрузить данные</button><label class="btn sm" style="cursor:pointer">'+ic('upload', 16)+'Загрузить данные<input type="file" id="st-file" accept=".json,application/json" hidden></label><button type="button" class="btn sm" data-s="xlsx">'+ic('download', 16)+'Задачи в Excel</button></div>'
+    + '<div class="btn-row"><button type="button" class="btn sm" data-s="backup">'+ic('download', 16)+'Выгрузить данные</button><button type="button" class="btn sm" data-s="import">'+ic('upload', 16)+'Загрузить данные</button><input type="file" id="st-file" accept=".json,application/json" style="display:block;width:100%;margin-top:8px"></div><button type="button" class="btn sm" data-s="xlsx">'+ic('download', 16)+'Задачи в Excel</button></div>'
     + '<div class="btn-row"><button type="button" class="btn sm" id="skipp-diagnostics">Диагностика производительности</button></div>'
     + '<p class="hint" style="margin:0">Загрузка заменяет все данные на устройстве данными из файла.</p>')
     + '<div class="set-sec"><h3>Очистка</h3><div class="btn-row"><button type="button" class="btn sm danger-o" data-s="wipe">'+ic('trash', 16)+'Удалить все данные</button></div></div>';
@@ -2521,7 +2521,11 @@ function openSettings(group){
   sh.addEventListener('click', async e => {
     const b = e.target.closest('[data-s]'); if (!b) return;
     const k = b.dataset.s;
-    if (k === 'offline-retry') { await requestOfflineDownload();refreshOfflineSettings(); }
+        if (k === 'import') {
+      const fileInput = $('#st-file', sh);
+      if (fileInput) fileInput.click();
+    }
+    else if (k === 'offline-retry') { await requestOfflineDownload();refreshOfflineSettings(); }
     else if (k === 'splash-test') { primeIntroAudio();preloadIntroAudio();while (SHEETS.length) closeSheet(); showSplash(()=>{}); }
     else if (k === 'dash') { while (SHEETS.length) closeSheet(); openDashSettings(); }
     else if (k === 'tpl') openTemplates();
@@ -3856,6 +3860,15 @@ function showOfflineNotice(message,kind='progress'){
   if(kind==='ready')SKIPP_OFFLINE_HIDE_TIMER=setTimeout(()=>{el.hidden=true;},6500);
 }
 async function offlineCacheState(){
+    if (window.Capacitor?.isNativePlatform?.()) {
+    return {
+      requiredReady:true,
+      hdReady:true,
+      voicesReady:true,
+      missing:false,
+      bundled:true
+    };
+  }
   if(!('caches' in window))return {requiredReady:false,hdReady:false,missing:true};
   try{
     const keys=await caches.keys();
@@ -3874,6 +3887,12 @@ async function offlineCacheState(){
   }catch(err){return {requiredReady:false,hdReady:false,missing:true};}
 }
 async function refreshOfflineSettings(){
+    if (window.Capacitor?.isNativePlatform?.()) {
+    const el = document.getElementById('skipp-offline-state');
+    if (el) el.textContent =
+      '✓ СКиП установлен автономно. Файлы приложения доступны без интернета.';
+    return;
+  }
   const el=document.getElementById('skipp-offline-state');if(!el)return;
   const s=await offlineCacheState();
   if(!el.isConnected)return;
