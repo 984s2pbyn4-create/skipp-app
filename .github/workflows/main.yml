@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html manifest.json icon-180.png icon-192.png icon-512.png styles.css premium-ui.css app.js premium-ui.js sw.js www/
-cp -R assets www/assets
+          cp -R assets www/assets
 
       - name: Установить Capacitor и модули
         run: |
