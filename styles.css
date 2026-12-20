@@ -634,3 +634,14 @@ input[type="date"]::-webkit-calendar-picker-indicator,input[type="time"]::-webki
 body.locked .ski-splash,body.privacy .ski-splash{display:none!important}
 .lock-screen{z-index:320}
 .ski-fallback .ski-loading,.ski-still .ski-loading{opacity:0!important;visibility:hidden!important}
+
+/* СКиПП 4.9.3 · управление с расстояния */
+#top .acts{align-items:center}
+#top .acts .btn.sm{padding:7px 10px;min-height:36px;font-size:13px}
+#top [data-a="alerts493"]{position:relative}
+#n493:not(:empty){position:absolute;top:-2px;right:-3px;min-width:18px;padding:2px 4px;border-radius:20px;font-size:12px;background:var(--red);color:white}
+#pop493{position:fixed;right:4vw;bottom:15vh;max-width:min(92vw,490px);background:#123a38;color:#f3fff8;border:2px solid #91e8c5;border-radius:16px;box-shadow:0 12px 50px #0006;z-index:9998;padding:22px;text-align:left;font:600 19px/1.45 system-ui;overflow-wrap:anywhere}
+body.privacy #pop493,body.locked #pop493{display:none}
+#alerts493 .notice493{justify-content:flex-start;white-space:normal;overflow-wrap:anywhere;text-align:left;font-size:16px;width:100%;height:auto}
+@media(min-width:950px){body :is(button,input,textarea,select,[data-open]):focus-visible{outline:3px solid #e7aa3c!important;outline-offset:-3px;box-shadow:0 0 0 2px #172534!important}}
+@media(max-width:540px){#top .acts .btn.sm{padding:5px;font-size:12px}#top .acts{margin-left:auto}}

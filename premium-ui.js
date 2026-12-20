@@ -1,4 +1,4 @@
-/* СКиП 4.9.2: безопасная визуальная надстройка, без доступа к данным, PIN и криптографии.
+/* СКиП 4.9.3: безопасная визуальная надстройка, без доступа к данным, PIN и криптографии.
  * Источники метрик: только уже отображённые исходным приложением агрегаты.
  * Отдельная тема хранится как несекретный идентификатор в localStorage; пользовательские задачи не читаются и не записываются.
  */
@@ -89,19 +89,7 @@
     if (!main || !header || header.textContent.trim() !== 'Штаб') return;
     const tiles = [...main.querySelectorAll('.tiles > .tile')];
     if (tiles.length < 4) return;
-    const valueFor = name => {
-      const el = tiles.find(t => t.textContent.includes(name));
-      return el ? Number(el.querySelector('b')?.textContent.trim()) : NaN;
-    };
-    const mine = valueFor('Мои задачи');
-    const orders = valueFor('Указания в работе');
-    const overdue = valueFor('Просрочено');
-    const people = valueFor('Исполнителей на контроле');
-    if (![mine, orders, overdue, people].every(Number.isFinite)) return;
-    const hero = main.querySelector('.hero')?.textContent || '';
-    const matchToday = hero.match(/(?:у\s+|для\s+)(\d+)\s+срок\s+сегодня/iu);
-    const today = matchToday ? Number(matchToday[1]) : 0;
-    const stats = {active:mine + orders, mine, orders, overdue, today, people};
+    const stats=JSON.parse(main.querySelector('.tiles').dataset.counts);
     // Scope statistics to the current unlocked UI session. We never write them to storage.
     if (!baseline) { baseline = {...stats}; lastRealm = 'session'; }
     const old = main.querySelector('.sk-dashboard-shell');
@@ -111,8 +99,7 @@
     const card = (key, title, detail) => {
       const d = stats[key] - baseline[key];
       const good = (key === 'overdue') ? d < 0 : d > 0;
-      const target = ({active:'mine', mine:'mine', orders:'orders', overdue:'ext_search', today:'cal', people:'orders'})[key];
-      return '<button type="button" class="sk-stat" data-a="tab" data-tab="'+target+'" aria-label="'+title+' '+stats[key]+' изменение '+signed(d)+'">' +
+      return '<button type="button" class="sk-stat" data-a="stat493" data-stat="'+key+'" aria-label="'+title+' '+stats[key]+' изменение '+signed(d)+'">' +
         '<span class="sk-stat-label">'+title+'</span>'+
         '<strong>'+stats[key]+'</strong>'+
         '<small class="sk-delta '+(d===0?'neutral':good?'positive':'negative')+'">'+signed(d)+'</small>'+
@@ -125,7 +112,7 @@
       const d = new Date(mon);d.setDate(mon.getDate()+i);
       const isToday = d.toDateString() === todayLocal.toDateString();
       const label = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i];
-      return '<button type="button" class="sk-day'+(isToday?' today':'')+'" data-a="tab" data-tab="cal" aria-label="Календарь, '+d.toLocaleDateString('ru-RU')+'">' +
+      return '<button type="button" class="sk-day'+(isToday?' today':'')+'" data-a="day493" data-day="'+[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")+'" aria-label="Календарь, '+d.toLocaleDateString('ru-RU')+'">' +
         '<span>'+label+'</span><strong>'+d.getDate()+'</strong><em>'+(isToday?'Сегодня':'·')+'</em></button>';
     }).join('');
     const shortcut = (name,tab) => '<button type="button" class="sk-quick-link" data-a="tab" data-tab="'+tab+'">'+name+' →</button>';
@@ -139,10 +126,10 @@
       card('orders','Указания','Активные указания')+
       card('overdue','Просрочено','Требуют внимания')+
       card('today','На сегодня','Срок исполнения сегодня')+
-      card('people','Исполнители','На контроле')+'</div>'+
+      card('people','Исполнители','На контроле')+card('finished','Выполнено','За сегодня')+'</div>'+
       '<div class="sk-command-grid"><div class="sk-subpanel"><h3>Календарь · текущая неделя</h3><div class="sk-week">'+week+'</div><p>Нажмите на день, чтобы открыть календарь.</p></div>'+
       '<div class="sk-subpanel"><h3>Быстрый доступ</h3><div class="sk-quick-grid">'+shortcut('Мои задачи','mine')+shortcut('Указания','orders')+shortcut('Доски','boards')+shortcut('Аналитика','ext_analytics')+'</div><p>Разделы открываются средствами приложения.</p></div></div>'+
-      '<div class="sk-session-note">Динамика рассчитывается по текущему сеансу. Показатель «Выполнено» требует отдельной интеграции в ядро приложения: недоступные значения не подменяются вымышленными.</div>';
+      '<div class="sk-session-note">Изменения с первого открытия штаба в этом сеансе.</div>';
     if (old) old.replaceWith(node);
     else {
       const existing = main.querySelector('.tiles');

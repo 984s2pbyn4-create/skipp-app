@@ -1,4 +1,4 @@
-/* СКиП v4.9.2 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v4.9.3 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -106,14 +106,14 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='4.9.2';
+const SKIPP_VERSION='4.9.3';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
 let STORAGE_READONLY = false;
 let LAST_RAW = null;
 let BASELINE_READY = false;
-// v4.9.2: primary IndexedDB record is the single source for all reads.
+// v4.9.3: primary IndexedDB record is the single source for all reads.
 let PRIMARY_BOOT_RECORD = null;
 let PRIMARY_PIN_RECORD = undefined;
 let MIRROR_REPAIR_REQUIRED = false;
@@ -626,9 +626,7 @@ const isBurning = t => !isDone(t) && !isOverdue(t) && (isSoon(t) || t.status ===
 const isImportant = t => !isDone(t) && t.priority === 'high';
 const remindActive = t => {
   if(isDone(t))return false;
-  if(t.remindAt){const at=new Date(t.remindAt).getTime();return Number.isFinite(at)&&Date.now()>=at;}
-  if(!t.due || t.remind == null || t.remind === '')return false;
-  const td=today();return td>=addDays(t.due,-Number(t.remind))&&td<=t.due;
+  const at=alarm493(t);return at>0&&at<=Date.now()&&t.noticeReadAt!==at;
 };
 const activeTasks = () => D.tasks.filter(t => !t.archived);
 const mineTasks = () => activeTasks().filter(t => !hasAsg(t));
@@ -691,6 +689,9 @@ function spawnNext(t){
   t.spawned = true;
   const n = clone(t);
   Object.assign(n, {id:uid(), repeatParentId:t.id, due:nextDue(t), status:firstT(), completedAt:null, archived:false, archivedAt:null, spawned:false, sentMeta:null, createdAt:Date.now(), updatedAt:Date.now(), order:Date.now()});
+  delete n.noticeReadAt;
+  if(t.remindAt&&t.due)n.remindAt=addDays(n.due,diffDays(t.remindAt.slice(0,10),t.due))+t.remindAt.slice(10);
+  else if(t.remindAt)n.remindAt='';
   n.assignees = (n.assignees || []).map(a => ({name:a.name, status:firstA()}));
   n.checklist = (n.checklist || []).map(i => ({id:uid(), text:i.text, done:false}));
   D.tasks.push(n);
@@ -934,7 +935,10 @@ function tabbarHtml(){
     + '<button type="button" data-a="more" class="'+(inMore ? 'on' : '')+'">'+ic('grid', 24)+'<span>'+(inMore ? secOf(U.tab).title : 'Ещё')+'</span></button>';
 }
 function topHtml(){
-  return '<img class="mobile-brand-mark" src="icon-192.png" alt="" width="48" height="48"><h1>'+esc(secOf(U.tab).title)+'</h1><div class="acts">'
+  return '<img class="mobile-brand-mark" src="icon-192.png" alt="" width="48" height="48"><h1>'+esc(secOf(U.tab).title)+'</h1><div class="acts">'+
+    '<button class="btn sm" data-a="layout493" data-layout title="Раскладка · Alt + пробел">'+layoutLabel()+'</button>'+
+    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?'Wi-Fi ●':'Wi-Fi')+'</button>':'')+
+    '<button type="button" class="icon-btn" data-a="alerts493" aria-label="Уведомления">'+ic('bell',21)+'<b id="n493"></b></button>'
     + '<button type="button" class="icon-btn" data-a="undo"'+(HIST.undo.length ? '' : ' disabled')+' aria-label="Отменить действие" title="Отменить">'+ic('undo')+'</button>'
     + '<button type="button" class="icon-btn" data-a="redo"'+(HIST.redo.length ? '' : ' disabled')+' aria-label="Вернуть действие" title="Вернуть">'+ic('redo')+'</button></div>';
 }
@@ -1113,10 +1117,10 @@ const DASH_WIDGETS = {
     const m = mineTasks().filter(t => !isDone(t)), o = orderTasks().filter(t => !isDone(t));
     const od = m.concat(o).filter(isOverdue).length;
     const people = new Set(); o.forEach(t => t.assignees.forEach(a => { if (!aDone(a.status)) people.add(a.name); }));
-    return '<div class="tiles">'
-      + '<button type="button" class="tile" data-a="tab" data-tab="mine"><b>'+m.length+'</b><span>Мои задачи</span></button>'
-      + '<button type="button" class="tile" data-a="tab" data-tab="orders"><b>'+o.length+'</b><span>Указания в работе</span></button>'
-      + '<div class="tile'+(od ? ' bad' : '')+'"><b>'+od+'</b><span>Просрочено</span></div>'
+    return '<div class="tiles" data-counts="'+esc(JSON.stringify({active:m.length+o.length,mine:m.length,orders:o.length,overdue:od,today:m.concat(o).filter(x=>x.due===today()).length,people:people.size,finished:D.tasks.filter(finished493).length}))+'">'
+      + '<button type="button" class="tile" data-a="stat493" data-stat="mine"><b>'+m.length+'</b><span>Мои задачи</span></button>'
+      + '<button type="button" class="tile" data-a="stat493" data-stat="orders"><b>'+o.length+'</b><span>Указания в работе</span></button>'
+      + '<button type="button" class="tile'+(od ? ' bad' : '')+'" data-a="stat493" data-stat="overdue"><b>'+od+'</b><span>Просрочено</span></button>'
       + '<div class="tile"><b>'+people.size+'</b><span>Исполнителей на контроле</span></div></div>';
   }},
   od:{title:'Просроченные', render:() => dashList('od', 'Просроченные', 'bad', activeTasks().filter(isOverdue).sort(urgencySortFast))},
@@ -1161,6 +1165,7 @@ function widgetHtml(k){
   const w = DASH_WIDGETS[k]; return w ? w.render() : '';
 }
 function dashOrder(){ const o = D.settings.dash.order.filter(k => DASH_WIDGETS[k] || D.settings.dash.custom[k]); DASH_DEFAULT.forEach(k => { if (!o.includes(k)) o.push(k); }); return o; }
+function finished493(t){return !!t.completedAt&&isDone(t)&&ymd(new Date(t.completedAt))===today();}
 function viewDash(){
   const act = activeTasks().filter(t => !isDone(t));
   const od = act.filter(isOverdue).length, td = act.filter(t => t.due === today()).length;
@@ -1404,7 +1409,7 @@ function extFilterSnapshot(){
   return Object.fromEntries(EXT_FILTER_FIELDS.map(k=>[k,String(EXT[k]||'').slice(0,300)]));
 }
 function extApplyFilter(f){
-  const allowed = {status:['all','active','done','overdue'],priority:['all','high','mid','low'],scope:['all','mine','orders']};
+  const allowed = {status:['all','active','done','overdue','today','finished'],priority:['all','high','mid','low'],scope:['all','mine','orders']};
   EXT.q=typeof f.q==='string'?f.q.slice(0,300):'';
   for(const k of ['status','priority','scope']) EXT[k]=allowed[k].includes(f[k])?f[k]:'all';
 }
@@ -1431,7 +1436,9 @@ function extTaskMatches(t){
   if(q && !taskSearchText(t).includes(q)) return false;
   if(EXT.status==='active' && (t.archived||isDone(t))) return false;
   if(EXT.status==='done' && !isDone(t)) return false;
-  if(EXT.status==='overdue' && !isOverdue(t)) return false;
+  if(EXT.status==='overdue' && (t.archived||!isOverdue(t)))return false;
+  if(EXT.status==='today'&&(t.archived||isDone(t)||t.due!==today()))return false;
+  if(EXT.status==='finished'&&!finished493(t))return false;
   if(EXT.priority!=='all' && t.priority!==EXT.priority) return false;
   if(EXT.scope==='mine' && hasAsg(t)) return false;
   if(EXT.scope==='orders' && !hasAsg(t)) return false;
@@ -1496,7 +1503,7 @@ function viewSearch2(){
   const q=EXT.q.trim().toLocaleLowerCase('ru');
   const extra=q ? D.journal.filter(j=>JSON.stringify(j).toLocaleLowerCase('ru').includes(q)).slice(0,30) : [];
   return '<div class="ext-panel"><h2>Поиск по задачам и журналу</h2>'+extInput('ext-q','Запрос',EXT.q)
-    +'<div class="ext-filters"><label>Состояние<select id="ext-status">'+[['all','Все'],['active','Активные'],['done','Выполненные'],['overdue','Просроченные']].map(x=>'<option value="'+x[0]+'"'+(EXT.status===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'
+    +'<div class="ext-filters"><label>Состояние<select id="ext-status">'+[['all','Все'],['active','Активные'],['done','Выполненные'],['overdue','Просроченные'],['today','Сегодня'],['finished','Завершены сегодня']].map(x=>'<option value="'+x[0]+'"'+(EXT.status===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'
     +'<label>Приоритет<select id="ext-priority">'+[['all','Любой'],['high','Высокий'],['mid','Обычный'],['low','Низкий']].map(x=>'<option value="'+x[0]+'"'+(EXT.priority===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'
     +'<label>Тип<select id="ext-scope">'+[['all','Все'],['mine','Личные'],['orders','Указания']].map(x=>'<option value="'+x[0]+'"'+(EXT.scope===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label></div><div class="btn-row" style="margin-top:12px"><button type="button" class="btn sm" data-a="ext-filter-save">'+ic('plus',16)+'Сохранить фильтр</button><button type="button" class="btn sm" data-a="ext-filter-reset">Сбросить</button></div>'
     +(extSavedFilters().length?'<div class="ext-saved"><p class="hint">Сохранённые фильтры</p>'+extSavedFilters().map(x=>'<div class="ext-saved-row"><button type="button" class="btn sm" data-a="ext-filter-load" data-id="'+esc(x.id)+'">'+esc(x.name)+'</button><button type="button" class="icon-btn" data-a="ext-filter-delete" data-id="'+esc(x.id)+'" aria-label="Удалить фильтр" title="Удалить фильтр">'+ic('x',16)+'</button></div>').join('')+'</div>':'')+'</div>'
@@ -1586,7 +1593,7 @@ function viewPlanner2(){
 }
 function viewBackup2(){
   return '<div class="ext-panel"><h2>Резервирование и перенос данных</h2><p class="hint">Выгрузка содержит всю базу. Для переноса на другое устройство сохраните JSON и импортируйте его там. Облачная синхронизация не используется.</p>'
-  +'<div class="btn-row"><button class="btn primary" data-a="ext-backup">'+ic('download',18)+'Создать резервную копию</button><label class="btn" style="cursor:pointer">'+ic('upload',18)+'Восстановить из JSON<input id="ext-import" type="file" accept=".json,application/json" hidden></label></div>'
+  +'<div class="btn-row"><button class="btn primary" data-a="ext-backup">'+ic('download',18)+'Создать резервную копию</button><label class="btn" style="cursor:pointer">'+ic('upload',18)+'Выбрать JSON<input id="ext-import"  type="file" accept=".json,application/json" hidden></label>'+(NATIVE?'<button class="btn" data-a="pick493">Открыть через Android</button>':'')+'</div>'
   +'<p class="hint">Последняя подтверждённая выгрузка: '+esc(D.settings.lastBackup?fmtDT(D.settings.lastBackup):'нет данных')+'. Перед восстановлением создайте копию текущей базы. Импорт полностью заменяет локальные данные после подтверждения.</p></div>'
   +'<section class="sec"><div class="sec-h"><h2>История выгрузок</h2></div><div class="ext-panel">'
   +((Array.isArray(D.settings.backupHistory)?D.settings.backupHistory:[]).length
@@ -1776,6 +1783,7 @@ function render(){
     replaceIfChanged(fab, fabHtml);
   } else fab.hidden = true;
   $('#fab-v').hidden = !fabFor[U.tab];
+  const badge=$('#n493');if(badge&&!guarded493())badge.textContent=D.tasks.reduce((n,t)=>{const a=alarm493(t);return n+Number(a>0&&a<=Date.now()&&t.noticeReadAt!==a);},0)||'';
   const diagMs=performance.now()-diagStart;
   PERF_DIAG.renders++;PERF_DIAG.totalMs+=diagMs;PERF_DIAG.maxMs=Math.max(PERF_DIAG.maxMs,diagMs);
 }
@@ -2281,17 +2289,27 @@ const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && windo
 const NP = name => (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null;
 const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(b); });
 async function saveFile(name, data){
+  const tv=NP('TvTools');
+  if(tv && data.size<=16*1024*1024){
+    try{
+      const result=await tv.save({name,data:await blobToB64(data)});
+      if(result.verified){toast('Файл записан и проверен');return true;}
+    }catch(e){
+      if(e.code==='CANCEL')return false;
+      if(guarded493()||!(await confirmDlg('Сохранение не подтверждено. Открыть меню «Поделиться»?','Открыть')))return false;
+    }
+  }
   const FS = NP('Filesystem'), SH = NP('Share');
   if (FS && SH) {
     try {
       const w = await FS.writeFile({path:name, data:await blobToB64(data), directory:'CACHE'});
       await SH.share({title:name, url:w.uri, dialogTitle:'Сохранить или отправить файл'});
-      return true;
+      toast('Проверьте файл в месте назначения');return 'requested';
     } catch (e) { if (/cancel/i.test(String(e && (e.message || e)))) return false; toast('Не удалось сохранить файл'); return false; }
   }
   try {
     const file = new File([data], name, {type:data.type || 'application/octet-stream'});
-    if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:name}); return true; }
+    if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:name}); return 'requested'; }
   } catch (e) { if (e && e.name === 'AbortError') return false; }
   try {
     const u = URL.createObjectURL(data), a = document.createElement('a');
@@ -2397,10 +2415,10 @@ function backup(){
   $('#bk-plain', sh).addEventListener('click', async () => {
     if (!(await confirmDlg('НЕЗАЩИЩЁННАЯ КОПИЯ: любой получивший файл сможет прочитать все данные. Вы уверены, что хотите выгрузить без пароля?', 'Выгрузить'))) return;
     const data = new Blob([JSON.stringify(D, null, 1)], {type:'application/json'});
-    const ok = await saveFile(name, data); if (ok) { if (ok === true) { noteBackupExport(false); } closeSheet(); }
+    const ok = await saveFile(name, data); if (ok && sh.isConnected && !guarded493()) { if (ok === true) { noteBackupExport(false); } closeSheet(); }
   });
   $('#bk-go', sh).addEventListener('click', async e => {
-    if (blob) { const ok = await saveFile(name, blob); if (ok) { if (ok === true) { noteBackupExport(true); } closeSheet(); } return; }
+    if (blob) { const ok = await saveFile(name, blob); if (ok && sh.isConnected && !guarded493()) { if (ok === true) { noteBackupExport(true); } closeSheet(); } return; }
     const p1 = $('#bk-p1', sh).value, p2 = $('#bk-p2', sh).value;
     if (p1.length < 12) { toast('Пароль — не короче 12 символов'); $('#bk-p1', sh).focus(); return; }
     if (p1 !== p2) { toast('Пароли не совпадают'); $('#bk-p2', sh).focus(); return; }
@@ -2433,6 +2451,16 @@ function askFilePassword(env, done){
   $('#fp-p', sh).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   setTimeout(() => $('#fp-p', sh).focus(), 80);
 }
+async function pick493(input){
+  const tv=NP('TvTools');
+  if(!tv){input.click();return;}
+  try{
+    const reply=await tv.read();
+    if(SEC.locked||!input.isConnected)return;
+    while(SHEETS.length)closeSheet();
+    restoreFrom(new Blob([reply.text]));
+  }catch(e){if(e.code!=='CANCEL')toast(e.code==='SIZE'?'Для файла больше 16 МБ используйте обычный выбор файла':'Используйте обычный выбор файла или установите файловый менеджер');}
+}
 function restoreFrom(file){
   if (!file || file.size > 80 * 1024 * 1024) { toast('Файл слишком большой (максимум 80 МБ)'); return; }
   const r = new FileReader();
@@ -2440,11 +2468,17 @@ function restoreFrom(file){
   r.onload = () => {
     let d; try { d = JSON.parse(r.result); } catch (e) { toast('Файл не читается: это не файл данных СКиП'); return; }
     const apply = async d => {
+      if(guarded493()||SEC.decoy)return;
       try { validateData(d); } catch(e) { toast('Файл повреждён или содержит неверную структуру'); return; }
       if (!(await confirmDlg('Заменить все данные на этом устройстве данными из файла? Задач в файле: ' + d.tasks.length + '.', 'Загрузить'))) return;
       if(STORAGE_READONLY||!STORAGE_OK){
         try{await recoveryImportData(d);}catch(err){console.error(err);toast('Восстановление остановлено. Исходная база сохранена.');}
-      }else if (commit(() => { applyLoaded(d); })) {
+      }else {
+        if(guarded493()||PENDING_WRITES)return;
+        end493();const previous=LAST_RAW;
+        try{if(previous)await recoveryPutNamed('pre-restore',previous);}catch(_){toast('Не удалось создать копию перед импортом');return;}
+        if(previous!==LAST_RAW||guarded493()||!commit(()=>applyLoaded(d)))return;
+
         const ok=await LAST_COMMIT_RESULT;
         toast(ok ? 'Данные восстановлены и сохранены' : 'Не удалось сохранить восстановленные данные');
       }
@@ -2523,7 +2557,7 @@ function openSettings(group){
     const k = b.dataset.s;
         if (k === 'import') {
       const fileInput = $('#st-file', sh);
-      if (fileInput) fileInput.click();
+      if (fileInput) pick493(fileInput);
     }
     else if (k === 'offline-retry') { await requestOfflineDownload();refreshOfflineSettings(); }
     else if (k === 'splash-test') { primeIntroAudio();preloadIntroAudio();while (SHEETS.length) closeSheet(); showSplash(()=>{}); }
@@ -2872,6 +2906,7 @@ function askPin(then){
   }});
 }
 async function lockNow(){
+  end493();$("#pop493")?.remove();seen493.clear();
   if (!pinSet() || $('.lock-screen')) return;
   document.body.classList.add('privacy');
   if(SETTING_INPUTS.size){
@@ -3061,81 +3096,32 @@ function parseVoice(raw){
   return r;
 }
 function openVoice(){
-  const SR = null, NSR = null;
+  const NSR = NP('TvTools');
   const hints = [['asg','Кому','Иванову и Петрову'],['title','Что сделать','подготовить донесение'],['due','Срок','до пятницы / 5 октября / через 3 дня'],['pr','Приоритет','срочно'],['rep','Повтор','каждый понедельник'],['rem','Напомнить','напомнить за день'],['note','Подробности','«подробности» и текст — в конце'],['items','Пункты','«пункты», затем «первое … второе …» или «пункт … пункт …»']];
   const sh = openSheet(head('Быстрая заметка') + '<div class="sh-b">'
     + '<div class="v-tpl" aria-hidden="true"><div class="v-tpl-h">Назовите по порядку — для полной карточки:</div>'+hints.map(h => '<div class="v-tpl-row" data-h="'+h[0]+'"><b>'+h[1]+'</b><span>'+h[2]+'</span><i class="v-ok">'+ic('check', 14)+'</i></div>').join('')
     + '<div class="v-tpl-h" style="margin-top:6px">Подробности и пункты называйте последними. Можно говорить «запятая» и «точка».</div></div>'
-    + ((SR || NSR) ? '<button type="button" class="v-mic" id="v-mic" aria-label="Начать диктовку">'+ic('mic', 34)+'</button><p class="hint" id="v-st" style="text-align:center;margin:0">Нажмите и говорите</p>' : '<div class="v-hints"><p>'+ic('mic', 18)+'<span>Для голосового ввода нажмите микрофон на клавиатуре</span></p><p>'+ic('me', 18)+'<span>Чтобы распознать исполнителя при голосовом вводе, добавьте хотя бы одну задачу с его именем</span></p></div>')
+    + (NSR ? '<button type="button" class="v-mic" id="v-mic" aria-label="Начать диктовку">'+ic('mic', 34)+'</button><p class="hint" id="v-st" style="text-align:center;margin:0">Нажмите ОК для диктовки. Системная служба может использовать интернет.</p>' : '<div class="v-hints"><p>'+ic('mic', 18)+'<span>Для голосового ввода нажмите микрофон на клавиатуре</span></p><p>'+ic('me', 18)+'<span>Чтобы распознать исполнителя при голосовом вводе, добавьте хотя бы одну задачу с его именем</span></p></div>')
     + '<textarea id="v-text" rows="4" placeholder="Здесь появится текст. Можно также напечатать или надиктовать с клавиатуры."></textarea>'
-    + '</div><div class="sh-f"><span class="sp"></span><button type="button" class="btn" data-close>Отмена</button><button type="button" class="btn primary" id="v-go">Создать карточку</button></div>', {onClose:() => { stop(); if (NSR && nl) { try { NSR.removeAllListeners(); } catch (e) {} } }});
+    + '</div><div class="sh-f"><span class="sp"></span><button type="button" class="btn" data-close>Отмена</button><button type="button" class="btn primary" id="v-go">Создать карточку</button></div>', {});
   const ta = $('#v-text', sh), btn = $('#v-mic', sh), stEl = $('#v-st', sh);
-  let rec = null, on = false, base = '', got = false, restarts = 0;
   const mark = () => { const f = parseVoice(ta.value).found; $$('.v-tpl-row', sh).forEach(r => r.classList.toggle('ok', !!f[r.dataset.h])); };
   const setSt = t => { if (stEl) stEl.textContent = t; };
-  function stop(msg){ if (NSR && on) { try { NSR.stop(); } catch (e) {} } on = false; if (rec) { rec.onend = null; try { rec.stop(); } catch (e) {} rec = null; } if (btn) btn.classList.remove('rec'); setSt(msg || 'Нажмите, чтобы продиктовать (можно продолжать — текст допишется)'); }
-  function session(){
-    rec = new SR(); rec.lang = 'ru-RU'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    base = ta.value.trim(); base = base ? base + ' ' : '';
-    rec.onresult = ev => {
-      got = true;
-      const parts = []; for (let i = 0; i < ev.results.length; i++) parts.push(String(ev.results[i][0].transcript || '').trim());
-      ta.value = (base + parts.filter(Boolean).join(' ')).replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1');
-      mark();
-    };
-    rec.onerror = ev => {
-      if (ev.error === 'no-speech' || ev.error === 'aborted') return;
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { stop(restarts ? 'Диктовка остановилась — нажмите, чтобы продолжить' : 'Нет доступа к микрофону или распознаванию речи'); if (!restarts) toast('Разрешите микрофон и распознавание речи: Настройки → Safari → Микрофон. Или используйте микрофон на клавиатуре'); return; }
-      if (ev.error === 'network') { stop(); toast('Для распознавания речи нужен интернет. Без сети используйте микрофон на клавиатуре'); return; }
-      stop();
-    };
-    rec.onend = () => {
-      if (!on) return;
-      if (restarts > 40) { stop(); return; }
-      restarts++;
-      setTimeout(() => { if (!on) return; try { session(); rec.start(); } catch (e) { stop('Диктовка остановилась — нажмите, чтобы продолжить'); } }, 120);
-    };
+
+  async function start(){
+    btn.disabled=true;setSt('Говорите в микрофон пульта. Распознавание выполняет система.');
+    try{
+      const answer=await NSR.dictate();
+      if(!sh.isConnected||SEC.locked)return;
+      if(answer.text){ta.value=(ta.value.trim()+' '+answer.text).trim();mark();setSt('Проверьте текст или продолжите диктовку');}
+    }catch(e){setSt(e.code==='CANCEL'?'Диктовка отменена':'Системный диктант недоступен. Выберите поле и микрофон клавиатуры.');}
+    finally{btn.disabled=false;ta.focus();}
   }
-  let nl = false;
-  async function nativeStart(){
-    try {
-      const av = await NSR.available(); if (!av || !av.available) throw new Error('na');
-      let pm = await NSR.checkPermissions(); if (pm.speechRecognition !== 'granted') pm = await NSR.requestPermissions();
-      if (pm.speechRecognition !== 'granted') { stop(); toast('Разрешите приложению доступ к микрофону'); return; }
-      base = ta.value.trim(); base = base ? base + ' ' : '';
-      if (!nl) {
-        nl = true;
-        await NSR.addListener('partialResults', d => { const m = ((d && d.matches) || [])[0] || ''; if (!on) return; ta.value = (base + m).replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1'); mark(); });
-        await NSR.addListener('listeningState', d => {
-          if (!d || d.status !== 'stopped' || !on) return;
-          if (restarts > 40) { stop(); return; }
-          restarts++; base = ta.value.trim(); base = base ? base + ' ' : '';
-          setTimeout(() => { if (on) NSR.start({language:'ru-RU', maxResults:1, partialResults:true, popup:false}).catch(() => stop('Диктовка остановилась — нажмите, чтобы продолжить')); }, 200);
-        });
-      }
-      restarts = 0; on = true; btn.classList.add('rec'); setSt('Слушаю… нажмите ещё раз, чтобы закончить');
-      await NSR.start({language:'ru-RU', maxResults:1, partialResults:true, popup:false});
-    } catch (e) {
-      if (!on && String(e && e.message) !== 'na') return;
-      stop();
-      try {
-        const r = await NSR.start({language:'ru-RU', maxResults:1, partialResults:false, popup:true});
-        const m = ((r && r.matches) || [])[0];
-        if (m) { ta.value = ((ta.value.trim() ? ta.value.trim() + ' ' : '') + m).replace(/\s+/g, ' '); mark(); }
-      } catch (e2) { toast('Распознавание речи недоступно. Используйте микрофон на клавиатуре'); }
-    }
-  }
-  function start(){
-    if (NSR) { nativeStart(); return; }
-    try { restarts = 0; got = false; session(); rec.start(); on = true; btn.classList.add('rec'); setSt('Слушаю… нажмите ещё раз, чтобы закончить'); }
-    catch (e) { stop(); toast('Не удалось включить микрофон. Используйте микрофон на клавиатуре'); }
-  }
-  if (btn) btn.addEventListener('click', () => { if (on) stop(); else start(); });
+  if(btn)btn.addEventListener('click',start);
   ta.addEventListener('input', mark);
-  setTimeout(() => ta.focus(), 120);
+  setTimeout(() => (btn||ta).focus(), 120);
   $('#v-go', sh).addEventListener('click', () => {
     const txt = ta.value.trim(); if (!txt) { toast('Продиктуйте или введите задачу'); return; }
-    stop();
     const p = parseVoice(txt);
     if (!p.title) p.title = txt;
     const task = {title:p.title, note:p.note, assignees:p.assignees, due:p.due, priority:p.priority, repeat:p.repeat, repeatDays:p.repeatDays, remind:p.remind, checklist:p.checklist, status:firstT()};
@@ -3669,21 +3655,32 @@ function statusMenu(id, ai){
     commit(() => { const x = D.tasks.find(y => y.id === id); if (!x) return; if (a) { x.assignees[ai].status = v; x.updatedAt = Date.now(); } else setOverall(x, v); });
   }, t.title);
 }
-function quickAdd(){
+async function quickAdd(){
   const el = $('#quick'); const v = el ? el.value.trim() : '';
   if (!v) { if (el) el.focus(); return; }
-  commit(() => D.tasks.push({id:uid(), title:v, note:'', assignees:[], due:'', priority:'mid', status:firstT(), repeat:'none', repeatDays:null, remind:null, checklist:[], sentMeta:null, createdAt:Date.now(), updatedAt:Date.now(), order:Date.now(), completedAt:null, archived:false, spawned:false}));
+  if(!commit(() => D.tasks.push({id:uid(), title:v, note:'', assignees:[], due:'', priority:'mid', status:firstT(), repeat:'none', repeatDays:null, remind:null, checklist:[], sentMeta:null, createdAt:Date.now(), updatedAt:Date.now(), order:Date.now(), completedAt:null, archived:false, spawned:false})))return;
+  if(!(await LAST_COMMIT_RESULT)){const input=$('#quick');if(input&&!input.value)input.value=v;return;}
   const n = $('#quick'); if (n) n.focus();
   toast('Задача добавлена');
 }
 async function handle(a, el){
   const id = el.dataset.id;
   switch (a) {
+    case 'layout493': nextLayout();break;
+    case 'alerts493': center493();break;
+    case 'wifi493': connect493();break;
+    case 'stat493': {
+      const k=el.dataset.stat;
+      if(k==='people'){go('orders');break;}
+      EXT_BULK.clear();extApplyFilter({scope:['mine','orders'].includes(k)?k:'all',status:['today','overdue','finished'].includes(k)?k:'active'});go('ext_search');break;
+    }
+    case 'day493': {const d=parseD(el.dataset.day);U.sel=el.dataset.day;U.cal={y:d.getFullYear(),m:d.getMonth()};go('cal');break;}
     case 'tab': go(el.dataset.tab); break;
     case 'board-more': {const key=el.dataset.boardKey;if(key && key.length<250){BOARD_VISIBLE.set(key,(BOARD_VISIBLE.get(key)||BOARD_BATCH)+BOARD_BATCH);render();}break;}
     case 'page-prev': changePage(el.dataset.kind,-1); break;
     case 'page-next': changePage(el.dataset.kind,1); break;
     case 'ext-new-day': openTaskForm(null,{task:{due:el.dataset.day}}); break;
+    case 'pick493': pick493($('#ext-import'));break;
     case 'ext-backup': backup(); break;
     case 'ext-bulk-all': {const list=D.tasks.filter(extTaskMatches).sort(urgencySortFast); const page=pageWindow(list,'search',PAGE_SIZE_SEARCH,JSON.stringify([EXT.q,EXT.status,EXT.priority,EXT.scope])); page.items.forEach(t=>{if(!t.archived)EXT_BULK.add(t.id);});render();break;}
     case 'ext-bulk-clear': EXT_BULK.clear();render();break;
@@ -3771,6 +3768,7 @@ document.addEventListener('input', e => {
   else if (e.target.id === 'sub-q') { U.subQ = e.target.value; render(); }
 });
 document.addEventListener('change', e => {
+  if(e.target.id==='ext-import'){const file=e.target.files?.[0];e.target.value='';if(file)restoreFrom(file);return;}
   if(e.target.dataset?.change==='ext-bulk-check'){
     if(e.target.checked)EXT_BULK.add(e.target.dataset.id);else EXT_BULK.delete(e.target.dataset.id);
     const counter=document.querySelector('.ext-bulk-bar .hint');
@@ -3793,6 +3791,7 @@ $('#fab-v').addEventListener('click', openVoice);
 $('#fab').addEventListener('click', () => { if (U.tab === 'orders') openTaskForm(null, {forOrder:true}); else if (U.tab === 'cal') openTaskForm(null, {task:{due:U.sel}}); else openTaskForm(null); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    end493();$('#pop493')?.remove();
     SEC.hiddenAt = Date.now();
     if (pinSet() && !SEC.locked) { document.body.classList.add('privacy'); if (autolockMin() === 0) lockNow(); }
     return;
@@ -3836,19 +3835,15 @@ async function startApp(){
   render();
   if (STORAGE_READONLY && !SEC.locked) setTimeout(() => offerRecovery(), 250);
   if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
-  const seenPreciseReminder=new Set();
-  setInterval(() => {
+  setInterval(()=>{
+    if(guarded493()||document.hidden)return;
     const d=today();if(d!==U.lastDay){U.lastDay=d;autoArchive();if(!SHEETS.length)render();}
-    if(document.hidden||SEC.locked)return;
-    for(const task of D.tasks){
-      if(!task.remindAt||isDone(task)||task.archived||seenPreciseReminder.has(task.id))continue;
-      const ms=new Date(task.remindAt).getTime();if(!Number.isFinite(ms))continue;
-      if(Date.now()>=ms&&Date.now()-ms<65000){seenPreciseReminder.add(task.id);toast('Напоминание: '+task.title.slice(0,90));if(!SHEETS.length)render();}
-    }
-  }, 15000);
+    tick493();
+  },5000);
+  setTimeout(tick493,750);
   U.lastDay = today();
 }
-/* v4.9.2: observable offline setup. Files are stored only on this device. */
+/* v4.9.3: observable offline setup. Files are stored only on this device. */
 let SKIPP_OFFLINE_HIDE_TIMER=null;
 function showOfflineNotice(message,kind='progress'){
   let el=document.getElementById('skipp-offline-notice');
@@ -3910,7 +3905,7 @@ async function requestOfflineDownload(){
     showOfflineNotice('Проверяю и сохраняю файлы для автономного режима…');
   }catch(err){showOfflineNotice('Не удалось начать загрузку. Проверьте интернет и перезапустите СКиП.','error');}
 }
-if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
+if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
   navigator.serviceWorker.addEventListener('message',event=>{
     const d=event.data||{};
     if(d.type==='SKIPP_OFFLINE_PROGRESS')showOfflineNotice('Сохраняю для работы без сети: '+d.completed+' из '+d.total+' файлов'+(d.failed?' · HD: '+d.failed+' не загружено':''));
@@ -3921,7 +3916,7 @@ if('serviceWorker' in navigator && (location.protocol==='https:' || location.hos
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=492').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=493').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -3930,6 +3925,256 @@ if('serviceWorker' in navigator && (location.protocol==='https:' || location.hos
       // A cached app is still usable offline even when the online update check fails.
       if(!state.requiredReady)showOfflineNotice('Офлайн-копия не готова: откройте СКиП с интернетом','error');
     });
+  });
+}
+// Device preferences contain no task text.
+function pref493(key,fallback){try{return localStorage.getItem('tv493.'+key)??fallback;}catch(_){return fallback;}}
+let layout493=pref493('lang','auto'), sound493=pref493('sound','on')==='on';
+function put493(k,v){try{localStorage.setItem('tv493.'+k,v);}catch(_){toast('Настройка действует до перезапуска');}}
+function guarded493(){return SEC.locked||document.body.matches('.locked,.privacy')||!!$('.lock-screen');}
+function layoutLabel(){return ({ru:'РУС',en:'ENG',auto:'АБВ'})[layout493]||'АБВ';}
+function nextLayout(){
+  layout493=({auto:'ru',ru:'en',en:'auto'})[layout493]||'auto';
+  put493('lang',layout493);
+  $$('[data-layout]').forEach(b=>b.textContent=layoutLabel());
+  toast('Клавиатура · '+({auto:'системная',ru:'русская',en:'английская'})[layout493]);
+}
+function key493(code,lang,shift,caps){
+  const codes='Backquote KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash Backslash'.split(' ');
+  const i=codes.indexOf(code);
+  if(/^Digit[0-9]$/.test(code))return shift?(lang==='ru'?')!"№;%:?*(':')!@#$%^&*(')[+code[5]]:code[5];
+  if(i<0)return '';
+  const row=lang==='ru'?'ё й ц у к е н г ш щ з х ъ ф ы в а п р о л д ж э я ч с м и т ь б ю . \\':"\x60 q w e r t y u i o p [ ] a s d f g h j k l ; ' z x c v b n m , . / \\";
+  const c=row.split(' ')[i];
+  if(c.toUpperCase()!==c)return shift!==caps?c.toUpperCase():c;
+  if(!shift)return c;
+  if(lang==='ru')return c==='.'?',':'/';
+  return {'\x60':'~','[':'{',']':'}',';':':',"'":'"',',':'<','.':'>','/':'?','\\':'|'}[c];
+}
+function input493(e){
+  const el=e.target;
+  if(e.isComposing||e.metaKey||e.ctrlKey||guarded493())return;
+  if(e.altKey&&e.code==='Space'){e.preventDefault();if(!e.repeat)nextLayout();return;}
+  if(layout493==='auto'||e.altKey||!el.matches?.('textarea,input[type=text],input:not([type]),input[type=search]')||el.disabled||el.readOnly||el.closest('.lock-screen')||el.autocomplete==='one-time-code')return;
+  const c=key493(e.code,layout493,e.shiftKey,!!e.getModifierState?.('CapsLock'));
+  if(!c||typeof el.selectionStart!=='number')return;
+  e.preventDefault();
+  if(el.maxLength>=0&&el.value.length-(el.selectionEnd-el.selectionStart)>=el.maxLength)return;
+  el.setRangeText(c,el.selectionStart,el.selectionEnd,'end');
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+}
+document.addEventListener('keydown',input493,true);
+function nav493(e){
+  if(e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey)return;
+  const a=document.activeElement, key=e.key;
+  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key))return;
+  if(a?.matches('select,textarea,input') && (!a.matches('input[type=text],input[type=search],input:not([type]),input[type=password],textarea')||key==='ArrowLeft'||key==='ArrowRight'||(a.matches('textarea')&&(key==='ArrowUp'?a.selectionStart!==0:a.selectionEnd!==a.value.length))))return;
+  const root=$$('.lock-screen,.ov,.ski-splash,.tour').pop()||document;
+  const items=$$('button:not(:disabled),[data-open],input:not(:disabled),select,textarea,[tabindex="0"]',root).filter(x=>x.getClientRects().length&&getComputedStyle(x).visibility==='visible'&&!x.closest('[hidden]'));
+  const r=a.getBoundingClientRect(),horizontal=/Right|Left/.test(key),dir=/Right|Down/.test(key)?1:-1;
+  const hasFocus=items.includes(a);let best=null,score=Infinity;
+  for(const x of items){
+    if(x===a)continue;
+    if(!hasFocus){best=x;break;}
+    const b=x.getBoundingClientRect(), dx=b.left+b.right-r.left-r.right,dy=b.top+b.bottom-r.top-r.bottom;
+    const dist=(horizontal?dx:dy)*dir,cross=Math.abs(horizontal?dy:dx);
+    if(dist<2)continue;
+    const cost=dist+cross*2+cross*cross/(dist+1);
+    if(cost<score){score=cost;best=x;}
+  }
+  if(best){e.preventDefault();if(best.tabIndex<0)best.tabIndex=0;best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'});}
+}
+document.addEventListener('keydown',nav493);
+document.addEventListener('keydown',e=>{
+  if(!e.defaultPrevented&&e.key==='Enter'&&e.target.matches?.('[data-open]:not(button)')){e.preventDefault();e.target.click();}
+});
+let audio493, alertTimer493;
+function unlockAudio493(){
+  try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio||!sound493)return;
+    if(!audio493)audio493=new Audio();
+    if(audio493.state==='suspended')audio493.resume().catch(()=>{});
+  }catch(_){}
+}
+for(const type of ['pointerdown','keydown','click'])document.addEventListener(type,unlockAudio493,true);
+function chime493(){
+  if(!sound493||!audio493)return;
+  const ctx=audio493;
+  [660,880].forEach((freq,i)=>{
+    const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.18;
+    o.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.15,t+.025);
+    g.gain.exponentialRampToValueAtTime(.001,t+.35);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.36);
+  });
+}
+function alarm493(t){
+  if(t.archived||isDone(t))return 0;
+  if(t.remindAt)return Date.parse(t.remindAt)||0;
+  if(t.remind==null||t.remind===''||!t.due)return 0;
+  return Date.parse(addDays(t.due,-Number(t.remind))+'T09:00')||0;
+}
+function list493(now){
+  return D.tasks.map(t=>({t,at:alarm493(t)})).filter(x=>x.at>0)
+    .map(x=>({...x,read:x.t.noticeReadAt===x.at,due:x.at<=now}))
+    .sort((a,b)=>a.due!==b.due?Number(b.due)-Number(a.due):a.due?b.at-a.at:a.at-b.at);
+}
+const seen493=new Set();
+function tick493(){
+  if(guarded493()||document.hidden||$('.ski-splash,.tour'))return;
+  const list=list493(Date.now()),active=list.filter(x=>x.due&&!x.read);
+  const badge=$('#n493');
+  if(badge)badge.textContent=active.length||'';
+  const fresh=active.filter(x=>!seen493.has(JSON.stringify([x.t.id,x.at])));
+  if(!fresh.length)return;
+  for(const x of fresh)seen493.add(JSON.stringify([x.t.id,x.at]));
+  let popup=$('#pop493');
+  if(!popup){
+    popup=document.createElement('button');popup.id='pop493';popup.type='button';
+    popup.setAttribute('aria-live','polite');document.body.appendChild(popup);
+    popup.onclick=()=>{popup.remove();if(!guarded493())center493();};
+  }
+  popup.textContent='Напоминание · '+fresh[0].t.title.slice(0,85)+(active.length>1?'  ·  ещё '+(active.length-1):'');
+  clearTimeout(alertTimer493);alertTimer493=setTimeout(()=>popup.remove(),11000);
+  chime493();
+}
+function center493(){
+  if(guarded493())return;
+  $('#pop493')?.remove();
+  const sh=openSheet(head('Уведомления')+'<div class="sh-b" id="alerts493"></div>');
+  const box=$('#alerts493',sh);
+  function draw(){
+    const items=list493(Date.now());
+    box.innerHTML='<div class="btn-row"><button class="btn sm" data-sound>Звук · '+(sound493?'вкл':'выкл')+'</button><button class="btn sm" data-test>Проверить звук</button><button class="btn sm" data-read>Прочитать все</button></div><p class="hint">Напоминания по дням приходят в 09:00. Точное время имеет приоритет. Звук и баннер работают в открытом приложении.</p>';
+    for(const [name,rows] of [['Сработали',items.filter(x=>x.due&&!x.read)],['Предстоят',items.filter(x=>!x.due)],['Прочитаны',items.filter(x=>x.due&&x.read)]]){
+      const h=document.createElement('h3');h.textContent=name+' · '+rows.length;box.append(h);
+      for(const {t,at} of rows){
+        const row=document.createElement('button');row.className='btn notice493';
+        row.textContent=fmtDT(at)+'  ·  '+t.title;
+        row.onclick=()=>{const current=D.tasks.find(x=>x.id===t.id);if(!current)return draw();closeSheet();openTaskForm(current);};box.append(row);
+      }
+    }
+    $('[data-sound]',box).onclick=()=>{sound493=!sound493;put493('sound',sound493?'on':'off');unlockAudio493();if(sound493)chime493();draw();};
+    $('[data-test]',box).onclick=()=>{if(sound493&&audio493)chime493();else toast('Включите звук и проверьте громкость устройства');};
+    $('[data-read]',box).onclick=async()=>{
+      const rows=list493(Date.now()).filter(x=>x.due&&!x.read);
+      if(rows.length&&commit(()=>rows.forEach(x=>x.t.noticeReadAt=x.at))){await LAST_COMMIT_RESULT;draw();tick493();}
+    };
+  }
+  draw();
+  const timer=setInterval(()=>{if(!sh.isConnected)clearInterval(timer);else if(!guarded493()&&!sh.contains(document.activeElement))draw();},15000);
+}
+let lan493=null;
+function end493(){
+  const s=lan493;lan493=null;
+  if(s){clearTimeout(s.timer);s.plugin.end().catch(()=>{});s.secret=null;s.key=null;s.view?.remove();s.versions.clear();}
+  const b=$('#wifi493');if(b)b.textContent='Wi-Fi';
+}
+function lanReady(s){return s===lan493&&!guarded493()&&!SEC.decoy&&!document.hidden&&Date.now()<s.until;}
+function syncView493(s){
+  const keep=new Set(),rows=[];
+  for(const t of D.tasks){
+    if(t.archived)continue;
+    const row={id:t.id,title:t.title,note:t.note||'',due:t.due||'',status:t.status,priority:t.priority||'mid',remindAt:t.remindAt||'',names:(t.assignees||[]).map(a=>a.name)};
+    const value=JSON.stringify(row);
+    let version=s.versions.get(t.id);
+    if(!version||version.value!==value){version={value,rev:++s.seq};s.versions.set(t.id,version);}
+    keep.add(t.id);rows.push({...row,rev:version.rev});
+  }
+  for(const k of s.versions.keys())if(!keep.has(k))s.versions.delete(k);
+  return rows;
+}
+function patch493(p){
+  if(typeof p.title!=='string'||!p.title.trim()||p.title.length>500||typeof p.note!=='string'||p.note.length>16000||
+     !['low','mid','high'].includes(p.priority)||!tSt().some(x=>x.id===p.status)||
+     typeof p.due!=='string'||(p.due&&(!/^\d{4}-\d\d-\d\d$/.test(p.due)||ymd(parseD(p.due))!==p.due))||
+     typeof p.remindAt!=='string'||(p.remindAt&&(!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(p.remindAt)||!Number.isFinite(Date.parse(p.remindAt)))))throw Error();
+  return {title:p.title.trim(),note:p.note,priority:p.priority,due:p.due,remindAt:p.remindAt};
+}
+async function respond493(s,msg){
+  if(!lanReady(s))throw Error();
+  if(!/^[a-f0-9]{32}$/.test(msg.rid)||msg.kind!=='request')throw Error();
+  if(s.done.has(msg.rid))return s.done.get(msg.rid);
+  if(s.done.size>15000)throw Error();
+  const reply={rid:msg.rid,kind:'reply'};
+  if(PENDING_WRITES||STORAGE_READONLY||!STORAGE_OK)return {...reply,error:'busy'};
+  let rows=syncView493(s);
+  if(msg.edit){
+    if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value||document.activeElement?.matches?.('input,textarea,select'))return {...reply,error:'busy'};
+    const p=msg.edit;
+    const current=rows.find(x=>x.id===p.id);
+    if(p.id!==null&&(!current||current.rev!==p.rev))reply.error='conflict';
+    else {
+      let fields;
+      try{fields=patch493(p);}catch(_){reply.error='invalid';}
+      if(fields){
+        const id=p.id===null?uid():p.id;
+        const accepted=commit(()=>{
+          let t=D.tasks.find(x=>x.id===id);
+          if(!t){t={id,assignees:[],repeat:'none',repeatDays:null,remind:null,checklist:[],createdAt:Date.now(),order:Date.now(),status:firstT(),archived:false,spawned:false};D.tasks.push(t);}
+          Object.assign(t,fields);setOverall(t,p.status);
+        });
+        if(!accepted||!(await LAST_COMMIT_RESULT))return {...reply,error:'busy'};
+        if(!lanReady(s))throw Error();
+        rows=syncView493(s);reply.saved=id;
+      }
+    }
+  }
+  if(msg.edit)s.done.set(msg.rid,{...reply,reload:true});
+  reply.ids=rows.map(t=>t.id);
+  reply.rows=rows.filter(t=>msg.known?.[t.id]!==t.rev);
+  reply.states=tSt().map(x=>({id:x.id,name:x.name}));
+  s.last=Date.now();
+  return reply;
+}
+async function poll493(s){
+  if(!lanReady(s)){if(s===lan493)end493();return;}
+  try{
+    const r=await s.plugin.next();
+    if(r.id){
+      let payload='';
+      try{
+        const msg=JSON.parse(await decStr(s.key,JSON.parse(r.payload)));
+        const reply=await respond493(s,msg);
+        if(lanReady(s))payload=JSON.stringify(await encStr(s.key,JSON.stringify(reply)));
+      }catch(_){}
+      if(lanReady(s))await s.plugin.answer({id:r.id,payload});
+    }
+  }catch(_){if(s===lan493){end493();toast('Обмен завершён');}return;}
+  if(s===lan493)s.timer=setTimeout(()=>poll493(s),350);
+}
+function connect493(){
+  if(guarded493()||SEC.decoy)return;
+  const plugin=NP('Lan');
+  if(!plugin||!CRYPTO_OK){toast('Для запуска обмена нужен новый APK на телевизоре');return;}
+  const sh=openSheet(head('Обмен с телефоном')+'<div class="sh-b"><p>Только для доверенной домашней сети. Любой, кто отсканирует QR, сможет читать и менять все неархивные задачи и указания. Страница загружается по HTTP. Не показывайте код посторонним.</p><div id="qr493"></div><button class="btn primary" id="start493">Открыть доступ на 60 минут</button><button class="btn" data-close>Закрыть окно</button></div>',{small:true});
+  const b=$('#start493',sh),box=$('#qr493',sh);
+  function show(s){
+    b.textContent='Отключить телефоны';
+    box.innerHTML='<img alt="Код подключения" style="display:block;width:min(34vh,100%);margin:auto" src="data:image/png;base64,'+s.qr+'"><p>Сканируйте камерой телефона в той же сети. Закройте это окно для редактирования. Сворачивание приложения на ТВ завершает сеанс.</p>';
+    s.view=box.querySelector('img');
+    $('#wifi493').textContent='Wi-Fi ●';
+  }
+  if(lan493?.qr)show(lan493);
+  b.onclick=async()=>{
+    if(lan493){end493();closeSheet();return;}
+    b.disabled=true;
+    const s=lan493={plugin,versions:new Map(),seq:0,done:new Map(),until:Date.now()+3600000};
+    try{
+      const raw=crypto.getRandomValues(new Uint8Array(32));
+      s.key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+      if(!lanReady(s))throw Error();
+      const result=await plugin.begin({secret:Array.from(raw,x=>x.toString(16).padStart(2,'0')).join('')});
+      if(!lanReady(s)||!sh.isConnected)throw Error();
+      s.qr=result.qr;show(s);poll493(s);
+    }catch(_){if(lan493===s)end493();toast('Не удалось начать обмен. Проверьте Wi-Fi');}
+    finally{b.disabled=false;}
+  };
+}
+
+if(NATIVE){
+  const appBridge=NP('App');
+  if(appBridge)appBridge.addListener('backButton',()=>{
+    if(SHEETS.length&&!$('.lock-screen')){closeSheet();return;}
+    if(!guarded493()&&U.tab!=='dash'){go('dash');return;}
+    appBridge.minimizeApp();
   });
 }
 startApp().catch(err => { setReadOnly(err); console.error('Ошибка запуска',err); });
