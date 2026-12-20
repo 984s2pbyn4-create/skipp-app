@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle state) {
         registerPlugin(TvTools.class);
         registerPlugin(Lan.class);
+        registerPlugin(Sergeant.class);
         super.onCreate(state);
     }
     void keyboardState(boolean edit,boolean hardware) {

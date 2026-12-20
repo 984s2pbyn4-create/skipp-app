@@ -9,3 +9,19 @@ if(!topHtml().includes('alerts493')||!viewDash().includes('data-counts'))throw E
 if(!viewBackup2().includes('ext-import'))throw Error();
 console.log('Rendered dashboard, header and backup');
 })();`,ctx);
+vm.runInNewContext(source+`
+phone495=true;
+if(!button495().includes('M6 22h20M6 29h20M6 36h20'))throw Error('rank');
+for(const [v,k] of [['Сержант, зачитай сводку','brief'],['Перенеси задачу купить бумагу на пятницу','move'],['Задачи','unknown'],['Покажи просроченные указания','overdue'],['Что у меня на завтра?','day'],['Открой календарь','tab'],['Покажи задачи Иванова','find']]){
+ if(command495(v).type!==k)throw Error(v);
+}
+if(!run495('Зачитай сводку').includes('В работе'))throw Error('summary');
+let capture;
+openTaskForm=(t,o)=>capture=t||o.task;
+run495('Создай задачу купить бумагу на завтра в десять утра');
+if(capture.due!==addDays(today(),1)||capture.dueTime!=='10:00'||!capture.title.includes('бумагу'))throw Error(JSON.stringify(capture));
+D.tasks=[{title:'Купить бумагу',status:firstT(),id:'A'}];
+run495('Перенеси задачу купить бумагу на пятницу');
+if(!capture.due||parseD(capture.due).getDay()!==5||D.tasks[0].due)throw Error('reschedule');
+console.log('Voice commands passed');
+})();`,ctx);

@@ -1,4 +1,4 @@
-/* СКиП v4.9.4 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v4.9.5 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -106,14 +106,14 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='4.9.4';
+const SKIPP_VERSION='4.9.5';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
 let STORAGE_READONLY = false;
 let LAST_RAW = null;
 let BASELINE_READY = false;
-// v4.9.4: primary IndexedDB record is the single source for all reads.
+// v4.9.5: primary IndexedDB record is the single source for all reads.
 let PRIMARY_BOOT_RECORD = null;
 let PRIMARY_PIN_RECORD = undefined;
 let MIRROR_REPAIR_REQUIRED = false;
@@ -936,8 +936,9 @@ function tabbarHtml(){
 }
 function topHtml(){
   return '<img class="mobile-brand-mark" src="icon-192.png" alt="" width="48" height="48"><h1>'+esc(secOf(U.tab).title)+'</h1><div class="acts">'+
-    '<button class="btn sm" data-a="layout493" data-layout title="Физическая клавиатура · F2 или Ctrl + пробел. АБВ — системный ввод">'+layoutLabel()+'</button>'+
-    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?.received?'Принять файл':lan493?'Wi-Fi ●':'Wi-Fi')+'</button>':'')+
+    (NATIVE&&phone495&&!SEC.decoy?button495().replace('<button ','<button data-a="sg495" '):'')+
+    (phone495?'':'<button class="btn sm" data-a="layout493" data-layout title="Физическая клавиатура · F2 или Ctrl + пробел. АБВ — системный ввод">'+layoutLabel()+'</button>')+
+    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?.received?'Принять файл':lan493?'Wi-Fi ●':phone495?'QR · ТВ':'Wi-Fi')+'</button>':'')+
     '<button type="button" class="icon-btn" data-a="alerts493" aria-label="Уведомления">'+ic('bell',21)+'<b id="n493"></b></button>'
     + '<button type="button" class="icon-btn" data-a="undo"'+(HIST.undo.length ? '' : ' disabled')+' aria-label="Отменить действие" title="Отменить">'+ic('undo')+'</button>'
     + '<button type="button" class="icon-btn" data-a="redo"'+(HIST.redo.length ? '' : ' disabled')+' aria-label="Вернуть действие" title="Вернуть">'+ic('redo')+'</button></div>';
@@ -2925,7 +2926,7 @@ function askPin(then){
   }});
 }
 async function lockNow(){
-  end493();$("#pop493")?.remove();seen493.clear();
+  stop495();end493();$("#pop493")?.remove();seen493.clear();
   if (!pinSet() || $('.lock-screen')) return;
   document.body.classList.add('privacy');
   if(SETTING_INPUTS.size){
@@ -3687,7 +3688,8 @@ async function handle(a, el){
   switch (a) {
     case 'layout493': nextLayout();break;
     case 'alerts493': center493();break;
-    case 'wifi493': connect493();break;
+    case 'sg495': assistant495();break;
+    case 'wifi493': if(phone495&&!lan493)selectRole495();else connect493();break;
     case 'stat493': {
       const k=el.dataset.stat;
       if(k==='people'){go('orders');break;}
@@ -3862,7 +3864,7 @@ async function startApp(){
   setTimeout(tick493,750);
   U.lastDay = today();
 }
-/* v4.9.4: observable offline setup. Files are stored only on this device. */
+/* v4.9.5: observable offline setup. Files are stored only on this device. */
 let SKIPP_OFFLINE_HIDE_TIMER=null;
 function showOfflineNotice(message,kind='progress'){
   let el=document.getElementById('skipp-offline-notice');
@@ -3935,7 +3937,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=494').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=495').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -4163,6 +4165,11 @@ async function respond493(s,msg){
   if(s.done.size>15000)throw Error();
   const reply={rid:msg.rid,kind:'reply'};
   if(PENDING_WRITES||STORAGE_READONLY||!STORAGE_OK)return {...reply,error:'busy'};
+  if(typeof msg.voice==='string'){
+    if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value||msg.voice.length>500)return {...reply,error:'busy'};
+    reply.answer=run495(msg.voice);
+    s.done.set(msg.rid,reply);return reply;
+  }
   if(msg.chunk){
     reply.error=upload494(s,msg.chunk);s.done.set(msg.rid,reply);return reply;
   }
@@ -4241,9 +4248,13 @@ function connect493(){
   if(!plugin||!CRYPTO_OK){toast('Для запуска обмена нужен новый APK на телевизоре');return;}
   const sh=openSheet(head('Обмен с телефоном')+'<div class="sh-b"><p>Только для доверенной домашней сети. Любой, кто отсканирует QR, сможет менять и удалять в корзину неархивные задачи и указания, перемещать карточки досок и передавать JSON для проверки на ТВ. Страница загружается по HTTP. Не показывайте код посторонним.</p><div id="qr493"></div><button class="btn primary" id="start493">Открыть доступ на 60 минут</button><button class="btn" data-close>Закрыть окно</button></div>',{small:true});
   const b=$('#start493',sh),box=$('#qr493',sh);
+  if(!lan493&&phone495){
+    const scan=document.createElement('button');scan.className='btn';scan.textContent='Сканировать QR телевизора';
+    scan.onclick=()=>{closeSheet();scan495();};b.after(scan);
+  }
   function show(s){
     b.textContent='Отключить телефоны';
-    box.innerHTML='<img alt="Код подключения" style="display:block;width:min(34vh,100%);margin:auto" src="data:image/png;base64,'+s.qr+'"><p>Сканируйте камерой телефона в той же сети. Закройте это окно для редактирования. Сворачивание приложения на ТВ завершает сеанс.</p>';
+    box.innerHTML='<img alt="Код подключения" style="display:block;width:min(34vh,100%);margin:auto" src="data:image/png;base64,'+s.qr+'"><p>В СКиПП на телефоне нажмите «QR · ТВ» и наведите камеру на код. Закройте это окно для редактирования. Сворачивание приложения на ТВ завершает сеанс.</p>';
     s.view=box.querySelector('img');
     $('#wifi493').textContent='Wi-Fi ●';
   }
@@ -4264,7 +4275,168 @@ function connect493(){
   };
 }
 
+// Голосовое управление. Команда всегда направлена на явно выбранное устройство.
+let remote495=null,voice495=null,phone495=false;
+const badge495='<svg width="30" height="42" viewBox="0 0 32 46" aria-hidden="true"><path d="M3 43V10L16 2l13 8v33Z" fill="#243f34" stroke="#f2cb75" stroke-width="1.8"/><circle cx="16" cy="12" r="3" fill="#ffdb8d"/><path d="M6 22h20M6 29h20M6 36h20" stroke="#ffda83" stroke-width="4"/></svg>';
+function button495(){
+  return '<button type="button" class="sg495" aria-label="Сержант · голосовое управление" title="Сержант">'+badge495+'<span>Сержант</span></button>';
+}
+function command495(value){
+  const q=value.trim().toLowerCase().replace(/ё/g,'е').replace(/^(?:сержант[ ,]+)?(?:пожалуйста[ ,]+)?/,'').replace(/[.!?]+$/,'').replace(/\s+/g,' ');
+  if(/^(?:прочитай|зачитай|дай|доложи|озвучь|покажи)?\s*(?:утреннюю |краткую )?сводк[ау]/.test(q))return {type:'brief'};
+  if(/^(?:создай|добавь|запиши|поставь)\s+/.test(q))return {type:'new',text:value.replace(/^.*?(?:создай|добавь|запиши|поставь)\s+(?:(?:задачу|указание)\s*)?[:,—-]?\s*/i,'')};
+  const move=q.match(/^перенеси (?:задачу )?(.+?) на (завтра|послезавтра|сегодня|понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)$/);
+  if(move)return {type:'move',term:move[1],when:move[2]};
+  if(/^(открой|покажи|включи|перейди|что|какие|найди|сколько) /.test(q)){
+    if(q.includes('просроч'))return {type:'overdue',orders:q.includes('указан')};
+    if(q.includes('завтра')||q.includes('сегодня'))return {type:'day',offset:q.includes('послезавтра')?2:q.includes('завтра')?1:0};
+    const term=q.match(/(?:задачи|указания) (?:для |исполнителя )?(.+)$/);
+    if(term&&term[1].length>=3)return {type:'find',term:term[1]};
+    for(const [word,tab] of [['календар','cal'],['штаб','dash'],['задач','mine'],['указан','orders'],['доск','boards'],['досок','boards'],['аналитик','ext_analytics'],['архив','archive'],['журнал','journal'],['планирован','ext_planner'],['поиск','ext_search'],['абонент','subs'],['корзин','trash']])if(q.includes(word))return {type:'tab',tab};
+  }
+  return {type:'unknown'};
+}
+function run495(value){
+  const c=command495(value),active=D.tasks.filter(t=>!t.archived&&!isDone(t));
+  if(c.type==='brief')return 'В работе '+active.length+'. На сегодня '+active.filter(t=>t.due===today()).length+'. Просрочено '+active.filter(isOverdue).length+'. Выполнено сегодня '+D.tasks.filter(finished493).length+'.';
+  if(c.type==='tab'){go(c.tab);return 'Открыт раздел «'+secOf(c.tab).title+'»';}
+  if(c.type==='overdue'||c.type==='find'){
+    EXT_BULK.clear();extApplyFilter({status:c.type==='find'?'active':'overdue',scope:c.orders?'orders':'all',q:c.term||''});go('ext_search');
+    return 'Найдено задач и указаний: '+D.tasks.filter(extTaskMatches).length;
+  }
+  if(c.type==='day'){
+    U.sel=addDays(today(),c.offset);const d=parseD(U.sel);U.cal={y:d.getFullYear(),m:d.getMonth()};go('cal');
+    const tasks=active.filter(t=>t.due===U.sel);
+    return 'На '+['сегодня','завтра','послезавтра'][c.offset]+' задач: '+tasks.length+'. '+tasks.slice(0,3).map(t=>t.title.slice(0,65)).join('. ');
+  }
+  if(c.type==='move'){
+    const list=active.filter(t=>t.title.toLowerCase().replace(/ё/g,'е').includes(c.term));
+    if(list.length!==1)return list.length?'Несколько совпадений. Уточните название задачи.':'Такой задачи нет.';
+    const due=parseVoice('задача на '+c.when).due;
+    if(!due)return 'Уточните дату.';
+    const task=clone(list[0]);task.due=due;
+    if(task.remindAt&&list[0].due)task.remindAt=addDays(due,diffDays(task.remindAt.slice(0,10),list[0].due))+task.remindAt.slice(10);
+    openTaskForm(task,{noFocus:true});return 'Проверьте новый срок и нажмите «Сохранить».';
+  }
+  if(c.type==='new'&&c.text){
+    let text=c.text,time='';
+    const timed=text.match(/(?:^|\s)(?:в|к|на)\s+(\d{1,2}|восемь|девять|десять|одиннадцать|двенадцать)(?::([0-5]\d))?(?:\s+час(?:ов|а)?)?(?:\s+(утра|вечера))?(?=\s|$|[.,])/i);
+    if(timed){
+      let hour=Number(timed[1])||({восемь:8,девять:9,десять:10,одиннадцать:11,двенадцать:12})[timed[1].toLowerCase()]||0;
+      if(timed[3]==='вечера'&&hour<12)hour+=12;
+      if(hour<24){time=pad(hour)+':'+(timed[2]||'00');text=text.replace(timed[0],' ');}
+    }
+    const task=parseVoice(text);delete task.found;task.dueTime=time;if(time&&!task.due)task.due=today();
+    openTaskForm(null,{task,forOrder:task.assignees.length>0,noFocus:true});return 'Проверьте карточку и нажмите «Сохранить».';
+  }
+  return 'Команду не распознал. Скажите «Открой календарь» или «Зачитай сводку».';
+}
+function stop495(){
+  const v=voice495;voice495=null;
+  if(v?.audio){v.audio.pause();v.audio.src='';}
+  NP('Sergeant')?.quiet().catch(()=>{});
+}
+function assistant495(destination=null){
+  if(guarded493()||SEC.decoy||voice495)return;
+  const plugin=NP('Sergeant');
+  const v=voice495={};
+  const sh=openSheet(head(destination?'Сержант · телевизор':'Сержант · это устройство')+
+    '<div class="sh-b"><div class="rank495">'+badge495+'<strong id="say495">Сержант слушает</strong></div>'+
+    '<textarea id="command495" rows="2" placeholder="Произнесите или введите команду"></textarea>'+
+    '<div class="btn-row"><button class="btn" id="again495">Повторить</button><button class="btn primary" id="run495">Выполнить</button></div>'+
+    '<p class="hint">«Зачитай сводку» · «Что на завтра?» · «Открой доски» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
+    '<p class="hint">Голос распознаёт служба Android. Для неё может потребоваться интернет.</p></div>',{small:true,onClose:stop495});
+  const field=$('#command495',sh),label=$('#say495',sh),again=$('#again495',sh),run=$('#run495',sh);
+  const alive=()=>voice495===v&&sh.isConnected&&!guarded493()&&(!destination||destination===remote495);
+  async function execute(){
+    if(!alive()||!field.value.trim()||v.running)return;
+    const text=field.value.trim().slice(0,500);v.running=true;run.disabled=again.disabled=true;
+    if(command495(text).type==='unknown'){label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
+    let answer;
+    if(destination){
+      try{
+        const res=await exchange495(destination,{voice:text});
+        if(!alive())return;
+        if(!res.answer)throw Error();
+        answer=res.answer;
+      }catch(_){label.textContent='Проверьте связь и закройте диалог на ТВ';v.running=run.disabled=again.disabled=false;return;}
+    }
+    closeSheet();
+    if(!destination)answer=run495(text);
+    toast(answer);plugin.speak({text:answer}).catch(()=>{});
+  }
+  async function listen(){
+    if(!alive()||v.running)return;
+    run.disabled=again.disabled=true;label.textContent='Сержант слушает';
+    try{await plugin.speak({text:'Сержант слушает'});}
+    catch(_){
+      if(!alive())return;
+      try{
+        v.audio=new Audio('greeting495.wav');
+        await new Promise((ok,fail)=>{v.audio.onended=ok;v.audio.onerror=fail;v.audio.play().catch(fail);});
+      }catch(_){}
+    }
+    if(!alive())return;
+    label.textContent='Говорите…';
+    try{
+      const r=await NP('TvTools').dictate();
+      if(!sh.isConnected)return;
+      field.value=r.text||'';
+      if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
+      if(alive()&&field.value)await execute();
+    }catch(_){label.textContent='Нет результата. Повторите или введите команду.';}
+    finally{if(!v.running)run.disabled=again.disabled=false;}
+  }
+  again.onclick=listen;run.onclick=execute;listen();
+}
+async function exchange495(s,fields){
+  if(s!==remote495||guarded493())throw Error();
+  const rid=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  const msg=await encStr(s.key,JSON.stringify({...fields,rid,kind:'request'}));
+  const result=await NP('Sergeant').exchange({payload:JSON.stringify(msg)});
+  if(s!==remote495||guarded493())throw Error();
+  const reply=JSON.parse(await decStr(s.key,JSON.parse(result.payload)));
+  if(reply.rid!==rid||reply.kind!=='reply')throw Error();
+  return reply;
+}
+function selectRole495(){
+  const sh=openSheet(head('Телефон и телевизор')+'<div class="sh-b"><button class="btn primary" id="scan495">Сканировать QR телевизора</button><button class="btn" id="host495">Показать QR на этом устройстве</button><p class="hint">Откройте СКиПП на обоих устройствах в одной доверенной сети Wi-Fi. Сканируйте код только со своего телевизора. Держите его в секрете.</p></div>',{small:true});
+  $('#scan495',sh).onclick=()=>{closeSheet();scan495();};
+  $('#host495',sh).onclick=()=>{closeSheet();connect493();};
+}
+async function scan495(){
+  if(guarded493()||remote495||lan493||SEC.decoy)return;
+  const api=NP('Sergeant');
+  try{
+    const r=await api.scan();
+    if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
+    if(guarded493()||!r.secret)return;
+    const key=await crypto.subtle.importKey('raw',Uint8Array.from(r.secret.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);
+    if(guarded493())return;
+    const s=remote495={key};
+    const sh=openSheet(head('Управление ТВ')+'<div class="bar495">'+button495()+'<span>Команды на телевизор</span></div><iframe title="Задачи телевизора" id="tv495"></iframe>',{onClose:()=>{
+      remote495=null;api.disconnect().catch(()=>{});stop495();
+    }});
+    $('.sg495',sh).onclick=()=>assistant495(s);
+    const frame=$('#tv495',sh);
+    frame.onload=()=>{frame.contentWindow.postMessage({type:'key495',secret:r.secret},location.origin);};
+    s.frame=frame;frame.src='remote495.html';
+  }catch(e){if(e.code!=='CANCEL')toast('Разрешите камеру и сканируйте QR-код СКиПП на ТВ');}
+}
+window.addEventListener('message',async e=>{
+  const s=remote495;
+  if(!s||e.origin!==location.origin||e.source!==s.frame?.contentWindow||e.data?.type!=='send495'||guarded493())return;
+  let payload=null;
+  try{payload=(await NP('Sergeant').exchange({payload:e.data.payload})).payload;}catch(_){}
+  if(s===remote495&&!guarded493())e.source.postMessage({type:'reply495',id:e.data.id,payload},e.origin);
+});
+
 if(NATIVE){
+  NP('Sergeant')?.device().then(d=>{
+    phone495=!d.tv;
+    if(phone495){layout493='auto';$$(physicalSelector).forEach(el=>el.inputMode='text');keyboard494();}
+    if(PRIMARY_IDB_READY)render();
+  }).catch(()=>{});
   const appBridge=NP('App');
   if(appBridge)appBridge.addListener('backButton',()=>{
     if(SHEETS.length&&!$('.lock-screen')){closeSheet();return;}

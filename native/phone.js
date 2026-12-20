@@ -1,8 +1,29 @@
 import {gcm} from '@noble/ciphers/aes';
 const $=q=>document.querySelector(q), rows=new Map();
-const key=location.hash.slice(1);
+const inApp=window.parent!==window&&location.pathname.endsWith('/remote495.html');
+const waiting=new Map();
+function parentTransfer(payload,signal){
+  return new Promise((resolve,reject)=>{
+    const id=crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const cancel=()=>{waiting.delete(id);reject(Error());};
+    signal.addEventListener('abort',cancel,{once:true});
+    waiting.set(id,value=>{signal.removeEventListener('abort',cancel);waiting.delete(id);value?resolve(JSON.parse(value)):reject(Error());});
+    parent.postMessage({type:'send495',payload,id},location.origin);
+  });
+}
+if(inApp){
+  let started=false;
+  window.addEventListener('message',e=>{
+    if(e.source!==parent||e.origin!==location.origin)return;
+    const m=e.data;
+    if(m?.type==='key495'&&!started){started=true;startPhone(m.secret);}
+    if(m?.type==='reply495')waiting.get(m.id)?.(m.payload);
+  });
+}else startPhone(location.hash.slice(1));
+function startPhone(key){
+
 if(!/^[a-f0-9]{64}$/.test(key)){$('#status').textContent='Отсканируйте QR-код заново';throw Error();}
-history.replaceState(null,'','/');
+if(!inApp)history.replaceState(null,'','/');
 const bytes=Uint8Array.from(key.match(/../g),v=>parseInt(v,16));
 const random=n=>crypto.getRandomValues(new Uint8Array(n));
 const id=()=>Array.from(random(16),x=>x.toString(16).padStart(2,'0')).join('');
@@ -77,9 +98,13 @@ $('#remove').onclick=()=>{
 };
 async function exchange(msg,signal){
   const iv=random(12),ct=gcm(bytes,iv).encrypt(new TextEncoder().encode(JSON.stringify(msg)));
+  let env;
+  if(inApp)env=await parentTransfer(JSON.stringify({iv:encode(iv),ct:encode(ct)}),signal);
+  else {
   const res=await fetch('/exchange',{method:'POST',headers:{'X-Skipp':'1'},body:JSON.stringify({iv:encode(iv),ct:encode(ct)}),signal});
   if(!res.ok)throw Error();
-  const env=await res.json();
+  env=await res.json();
+  }
   const result=JSON.parse(new TextDecoder().decode(gcm(bytes,decode(env.iv)).decrypt(decode(env.ct))));
   if(result.rid!==msg.rid||result.kind!=='reply')throw Error();
   return result;
@@ -137,3 +162,5 @@ async function poll(){
   finally{clearTimeout(timer);busy=false;}
 }
 setInterval(poll,2600);poll();
+
+}
