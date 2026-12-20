@@ -16,6 +16,10 @@ import java.util.concurrent.ExecutorService;
 
 @CapacitorPlugin(name="TvTools")
 public class TvTools extends Plugin {
+    @PluginMethod public void keyboard(PluginCall call){
+        ((MainActivity)getActivity()).keyboardState(call.getBoolean("edit",false),call.getBoolean("hardware",false));
+        call.resolve();
+    }
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private void launch(PluginCall call, Intent intent, String callback) {
         getActivity().runOnUiThread(() -> {
@@ -32,7 +36,12 @@ public class TvTools extends Plugin {
         launch(call,document(Intent.ACTION_CREATE_DOCUMENT,mime).putExtra(Intent.EXTRA_TITLE,name),"written");
     }
     @PluginMethod public void read(PluginCall call) {
-        launch(call,document(Intent.ACTION_OPEN_DOCUMENT,"*/*"),"opened");
+        Intent picker=document(Intent.ACTION_OPEN_DOCUMENT,"*/*");
+        if(picker.resolveActivity(getContext().getPackageManager())==null){
+            Intent fallback=document(Intent.ACTION_GET_CONTENT,"*/*");
+            if(fallback.resolveActivity(getContext().getPackageManager())!=null)picker=fallback;
+        }
+        launch(call,picker,"opened");
     }
     private Uri selected(PluginCall call, ActivityResult result) {
         Intent data=result.getData();

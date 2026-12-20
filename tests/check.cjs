@@ -28,6 +28,18 @@ assert.equal((await respond493(s,msg)).saved,'A');assert.equal(D.tasks[0].title,
 D.tasks[0].title='ТВ';msg.rid='c'.repeat(32);assert.equal((await respond493(s,msg)).error,'conflict');assert.equal(D.tasks[0].title,'ТВ');
 msg.edit.id=null;msg.rid='d'.repeat(32);msg.edit.due='2026-02-31';assert.equal((await respond493(s,msg)).error,'invalid');
 const b64e=a=>Buffer.from(a).toString('base64'),b64d=s=>Buffer.from(s,'base64');
+assert.equal(key493('Backquote','ru',true,false),'Ё');
+assert.equal(key493('KeyA','ru',false,true),'Ф');
+const toTrash=(kind,t)=>{assert.equal(kind,'task');D.tasks=D.tasks.filter(x=>x.id!==t.id)};
+const del={kind:'request',rid:'1'.repeat(32),edit:{remove:true,id:'A',rev:syncView493(s)[0].rev}};
+assert.equal((await respond493(s,del)).saved,'A');assert.equal(D.tasks.length,0);
+D.boards=[{id:'b',cols:[{id:'z'}]}];D.bcards=[{id:'card',board:'b',col:'y'}];
+const move={kind:'request',rid:'2'.repeat(32),move:{id:'card',board:'b',from:'y',to:'z'},boards:true};
+assert.equal((await respond493(s,move)).boards[0].cards[0].col,'z');
+const upload={kind:'request',rid:'3'.repeat(32),chunk:{id:'5'.repeat(32),total:2,i:0,data:b64e('пере')}};
+await respond493(s,upload);await respond493(s,upload);
+upload.rid='4'.repeat(32);upload.chunk.i=1;upload.chunk.data=b64e('нос');await respond493(s,upload);
+assert.equal(await s.received.text(),'перенос');
 const k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 assert.equal(await decStr(k,await encStr(k,'Тест')),'Тест');
 `+'})()');

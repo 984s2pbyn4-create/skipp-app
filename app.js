@@ -1,4 +1,4 @@
-/* СКиП v4.9.3 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v4.9.4 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -106,14 +106,14 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='4.9.3';
+const SKIPP_VERSION='4.9.4';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
 let STORAGE_READONLY = false;
 let LAST_RAW = null;
 let BASELINE_READY = false;
-// v4.9.3: primary IndexedDB record is the single source for all reads.
+// v4.9.4: primary IndexedDB record is the single source for all reads.
 let PRIMARY_BOOT_RECORD = null;
 let PRIMARY_PIN_RECORD = undefined;
 let MIRROR_REPAIR_REQUIRED = false;
@@ -936,8 +936,8 @@ function tabbarHtml(){
 }
 function topHtml(){
   return '<img class="mobile-brand-mark" src="icon-192.png" alt="" width="48" height="48"><h1>'+esc(secOf(U.tab).title)+'</h1><div class="acts">'+
-    '<button class="btn sm" data-a="layout493" data-layout title="Раскладка · Alt + пробел">'+layoutLabel()+'</button>'+
-    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?'Wi-Fi ●':'Wi-Fi')+'</button>':'')+
+    '<button class="btn sm" data-a="layout493" data-layout title="Физическая клавиатура · F2 или Ctrl + пробел. АБВ — системный ввод">'+layoutLabel()+'</button>'+
+    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?.received?'Принять файл':lan493?'Wi-Fi ●':'Wi-Fi')+'</button>':'')+
     '<button type="button" class="icon-btn" data-a="alerts493" aria-label="Уведомления">'+ic('bell',21)+'<b id="n493"></b></button>'
     + '<button type="button" class="icon-btn" data-a="undo"'+(HIST.undo.length ? '' : ' disabled')+' aria-label="Отменить действие" title="Отменить">'+ic('undo')+'</button>'
     + '<button type="button" class="icon-btn" data-a="redo"'+(HIST.redo.length ? '' : ' disabled')+' aria-label="Вернуть действие" title="Вернуть">'+ic('redo')+'</button></div>';
@@ -1182,6 +1182,11 @@ function viewDash(){
   let h = '<div class="hero"><p class="date">'+esc(dstr.charAt(0).toUpperCase() + dstr.slice(1))+'</p><p>'+line+'</p></div>';
   if(STORAGE_READONLY)h='<div class="banner">База открыта только для чтения. Не удаляйте приложение и не очищайте данные Safari. <button type="button" class="btn sm" data-a="emergency-export">Сохранить аварийный образ</button></div>'+h;
   else if (!STORAGE_OK) h = '<div class="banner">Браузер запрещает хранить данные на устройстве (возможно, включён частный режим). Изменения пропадут после закрытия.</div>' + h;
+  const monday=addDays(today(),-((new Date().getDay()+6)%7));
+  h+='<nav class="days494" aria-label="Текущая неделя">'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((name,i)=>{
+    const date=addDays(monday,i);
+    return '<button type="button" class="btn '+(date===today()?'primary':'')+'" data-a="day493" data-day="'+date+'">'+name+'<b>'+date.slice(-2)+'</b></button>';
+  }).join('')+'</nav>';
   h += dashOrder().filter(k => !D.settings.dash.hidden[k]).map(widgetHtml).join('');
   h += '<button type="button" class="btn ghost" data-a="dash-settings">'+ic('gear', 18)+'Настроить штаб</button>';
   return h;
@@ -1782,7 +1787,7 @@ function render(){
     const fabHtml=ic('plus', 22) + fabFor[U.tab];
     replaceIfChanged(fab, fabHtml);
   } else fab.hidden = true;
-  $('#fab-v').hidden = !fabFor[U.tab];
+  $('#fab-v').hidden = !fabFor[U.tab]||NATIVE;
   const badge=$('#n493');if(badge&&!guarded493())badge.textContent=D.tasks.reduce((n,t)=>{const a=alarm493(t);return n+Number(a>0&&a<=Date.now()&&t.noticeReadAt!==a);},0)||'';
   const diagMs=performance.now()-diagStart;
   PERF_DIAG.renders++;PERF_DIAG.totalMs+=diagMs;PERF_DIAG.maxMs=Math.max(PERF_DIAG.maxMs,diagMs);
@@ -2456,12 +2461,12 @@ async function pick493(input){
   if(!tv){input.click();return;}
   try{
     const reply=await tv.read();
-    if(SEC.locked||!input.isConnected)return;
+    if(SEC.locked)return;
     while(SHEETS.length)closeSheet();
     restoreFrom(new Blob([reply.text]));
-  }catch(e){if(e.code!=='CANCEL')toast(e.code==='SIZE'?'Для файла больше 16 МБ используйте обычный выбор файла':'Используйте обычный выбор файла или установите файловый менеджер');}
+  }catch(e){if(e.code!=='CANCEL')toast(e.code==='SIZE'?'Для файла больше 16 МБ используйте обычный выбор файла':'Откройте Wi-Fi и выберите на телефоне «Перенос данных на ТВ»');}
 }
-function restoreFrom(file){
+function restoreFrom(file,merge=false){
   if (!file || file.size > 80 * 1024 * 1024) { toast('Файл слишком большой (максимум 80 МБ)'); return; }
   const r = new FileReader();
   r.onerror = () => toast('Не удалось прочитать файл резервной копии');
@@ -2470,6 +2475,20 @@ function restoreFrom(file){
     const apply = async d => {
       if(guarded493()||SEC.decoy)return;
       try { validateData(d); } catch(e) { toast('Файл повреждён или содержит неверную структуру'); return; }
+      if(merge){
+        const ids=new Set([...D.tasks.map(t=>t.id),...D.trash.filter(x=>x.kind==='task').map(x=>x.item?.id)]);
+        const incoming=d.tasks.filter(t=>!t.archived&&!ids.has(t.id));
+        if(!incoming.length){toast('Новых задач нет. Совпадающие записи пропущены');return;}
+        if(!await confirmDlg('Добавить задач и указаний: '+incoming.length+'? Пропущено архивных и совпадающих по ID: '+(d.tasks.length-incoming.length)+'. Остальные данные ТВ сохранятся.','Добавить'))return;
+        if(guarded493()||SEC.decoy||PENDING_WRITES)return;
+        if(commit(()=>{for(const t of incoming){
+          const x=clone(t);delete x.noticeReadAt;
+          if(!tSt().some(v=>v.id===x.status))x.status=firstT();
+          for(const a of x.assignees||[])if(!D.settings.asgStatuses.some(v=>v.id===a.status))a.status=firstA();
+          D.tasks.push(x);
+        }}))toast(await LAST_COMMIT_RESULT?'Добавлено с телефона: '+incoming.length:'Ошибка сохранения');
+        return;
+      }
       if (!(await confirmDlg('Заменить все данные на этом устройстве данными из файла? Задач в файле: ' + d.tasks.length + '.', 'Загрузить'))) return;
       if(STORAGE_READONLY||!STORAGE_OK){
         try{await recoveryImportData(d);}catch(err){console.error(err);toast('Восстановление остановлено. Исходная база сохранена.');}
@@ -3843,7 +3862,7 @@ async function startApp(){
   setTimeout(tick493,750);
   U.lastDay = today();
 }
-/* v4.9.3: observable offline setup. Files are stored only on this device. */
+/* v4.9.4: observable offline setup. Files are stored only on this device. */
 let SKIPP_OFFLINE_HIDE_TIMER=null;
 function showOfflineNotice(message,kind='progress'){
   let el=document.getElementById('skipp-offline-notice');
@@ -3916,7 +3935,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=493').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=494').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -3929,13 +3948,38 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
 }
 // Device preferences contain no task text.
 function pref493(key,fallback){try{return localStorage.getItem('tv493.'+key)??fallback;}catch(_){return fallback;}}
-let layout493=pref493('lang','auto'), sound493=pref493('sound','on')==='on';
+let layout493=pref493('lang',NATIVE?'ru':'auto'), sound493=pref493('sound','on')==='on';
 function put493(k,v){try{localStorage.setItem('tv493.'+k,v);}catch(_){toast('Настройка действует до перезапуска');}}
 function guarded493(){return SEC.locked||document.body.matches('.locked,.privacy')||!!$('.lock-screen');}
 function layoutLabel(){return ({ru:'РУС',en:'ENG',auto:'АБВ'})[layout493]||'АБВ';}
-function nextLayout(){
-  layout493=({auto:'ru',ru:'en',en:'auto'})[layout493]||'auto';
+const physicalSelector='textarea,input[type=text],input:not([type]),input[type=search]';
+function keyboard494(){
+  if(!NATIVE)return;
+  const el=document.activeElement,hardware=layout493!=='auto';
+  const edit=!!el?.matches(physicalSelector)&&!el.readOnly&&!el.disabled&&!guarded493();
+  if(edit)el.inputMode=hardware?'none':'text';
+  NP('TvTools')?.keyboard({edit,hardware:hardware&&edit}).catch(()=>{});
+}
+if(NATIVE){
+  document.addEventListener('focusin',keyboard494,true);
+  document.addEventListener('focusout',()=>setTimeout(keyboard494,0),true);
+  const mark=root=>{
+    if(root.nodeType!==1)return;
+    const items=root.matches(physicalSelector)?[root]:$$(physicalSelector,root);
+    items.forEach(el=>{el.inputMode=layout493==='auto'?'text':'none';});
+  };
+  new MutationObserver(rs=>rs.forEach(r=>r.addedNodes.forEach(mark))).observe(document.body,{childList:true,subtree:true});
+  mark(document.body);
+  window.skippHardware=(code,shift,caps)=>{
+    if(guarded493())return;
+    if(code==='Switch'){nextLayout(true);return;}
+    input493({target:document.activeElement,code,shiftKey:shift,getModifierState:()=>caps,preventDefault(){}});
+  };
+}
+function nextLayout(shortcut=false){
+  layout493=shortcut?(layout493==='ru'?'en':'ru'):({auto:'ru',ru:'en',en:'auto'})[layout493]||'auto';
   put493('lang',layout493);
+  if(NATIVE){$$(physicalSelector).forEach(el=>el.inputMode=layout493==='auto'?'text':'none');keyboard494();}
   $$('[data-layout]').forEach(b=>b.textContent=layoutLabel());
   toast('Клавиатура · '+({auto:'системная',ru:'русская',en:'английская'})[layout493]);
 }
@@ -3953,8 +3997,9 @@ function key493(code,lang,shift,caps){
 }
 function input493(e){
   const el=e.target;
-  if(e.isComposing||e.metaKey||e.ctrlKey||guarded493())return;
-  if(e.altKey&&e.code==='Space'){e.preventDefault();if(!e.repeat)nextLayout();return;}
+  if(e.isComposing||e.metaKey||guarded493())return;
+  if(e.code==='F2'||(e.altKey||e.ctrlKey)&&e.code==='Space'){e.preventDefault();if(!e.repeat)nextLayout(true);return;}
+  if(e.ctrlKey)return;
   if(layout493==='auto'||e.altKey||!el.matches?.('textarea,input[type=text],input:not([type]),input[type=search]')||el.disabled||el.readOnly||el.closest('.lock-screen')||el.autocomplete==='one-time-code')return;
   const c=key493(e.code,layout493,e.shiftKey,!!e.getModifierState?.('CapsLock'));
   if(!c||typeof el.selectionStart!=='number')return;
@@ -3979,9 +4024,11 @@ function nav493(e){
     const b=x.getBoundingClientRect(), dx=b.left+b.right-r.left-r.right,dy=b.top+b.bottom-r.top-r.bottom;
     const dist=(horizontal?dx:dy)*dir,cross=Math.abs(horizontal?dy:dx);
     if(dist<2)continue;
+    if(horizontal && Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)<Math.min(b.height,r.height)*0.4)continue;
     const cost=dist+cross*2+cross*cross/(dist+1);
     if(cost<score){score=cost;best=x;}
   }
+  if(horizontal&&hasFocus)e.preventDefault();
   if(best){e.preventDefault();if(best.tabIndex<0)best.tabIndex=0;best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'});}
 }
 document.addEventListener('keydown',nav493);
@@ -4088,6 +4135,27 @@ function patch493(p){
      typeof p.remindAt!=='string'||(p.remindAt&&(!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(p.remindAt)||!Number.isFinite(Date.parse(p.remindAt)))))throw Error();
   return {title:p.title.trim(),note:p.note,priority:p.priority,due:p.due,remindAt:p.remindAt};
 }
+function upload494(s,m){
+  if(s.received)return 'waiting';
+  if(!m||typeof m!=='object')return 'invalid';
+  if(!/^[a-f0-9]{32}$/.test(m.id)||!Number.isInteger(m.i)||!Number.isInteger(m.total)||m.total<1||m.total>171||
+    typeof m.data!=='string'||m.data.length>131072)return 'invalid';
+  if(!m.i)s.upload={id:m.id,total:m.total,parts:[],bytes:0};
+  const u=s.upload;
+  if(u?.id!==m.id||u.total!==m.total||u.parts.length!==m.i)return 'invalid';
+  const bytes=b64d(m.data);u.bytes+=bytes.length;
+  if(u.bytes>16777216)return 'invalid';
+  u.parts.push(bytes);
+  if(u.parts.length===m.total){
+    s.received=new Blob(u.parts);s.upload=null;
+    const b=$('#wifi493');if(b)b.textContent='Принять файл';
+    toast('Файл с телефона получен. Нажмите «Принять файл»');
+  }
+  return '';
+}
+function boards494(){
+  return (D.boards||[]).filter(b=>b.kind!=='medals').map(b=>({id:b.id,title:b.title,cols:(b.cols||[]).map(c=>({id:c.id,title:c.title})),cards:D.bcards.filter(c=>c.board===b.id).map(c=>({id:c.id,title:c.title,col:c.col}))}));
+}
 async function respond493(s,msg){
   if(!lanReady(s))throw Error();
   if(!/^[a-f0-9]{32}$/.test(msg.rid)||msg.kind!=='request')throw Error();
@@ -4095,12 +4163,27 @@ async function respond493(s,msg){
   if(s.done.size>15000)throw Error();
   const reply={rid:msg.rid,kind:'reply'};
   if(PENDING_WRITES||STORAGE_READONLY||!STORAGE_OK)return {...reply,error:'busy'};
+  if(msg.chunk){
+    reply.error=upload494(s,msg.chunk);s.done.set(msg.rid,reply);return reply;
+  }
+  if(msg.move){
+    if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value)return {...reply,error:'busy'};
+    const m=msg.move,b=D.boards.find(x=>x.id===m.board&&x.kind!=='medals'),card=D.bcards.find(c=>c.id===m.id&&c.board===m.board);
+    if(!b||!card||card.col!==m.from||!b.cols.some(c=>c.id===m.to))reply.error='conflict';
+    else if(!commit(()=>{card.col=m.to;card.order=Date.now();})||!(await LAST_COMMIT_RESULT))return {...reply,error:'busy'};
+    else reply.saved=card.id;
+    s.done.set(msg.rid,{...reply});
+  }
   let rows=syncView493(s);
   if(msg.edit){
-    if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value||document.activeElement?.matches?.('input,textarea,select'))return {...reply,error:'busy'};
+    if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value)return {...reply,error:'busy'};
     const p=msg.edit;
     const current=rows.find(x=>x.id===p.id);
     if(p.id!==null&&(!current||current.rev!==p.rev))reply.error='conflict';
+    else if(p.remove&&current){
+      if(!commit(()=>toTrash('task',D.tasks.find(t=>t.id===p.id)))||!(await LAST_COMMIT_RESULT))return {...reply,error:'busy'};
+      rows=syncView493(s);reply.saved=p.id;
+    }
     else {
       let fields;
       try{fields=patch493(p);}catch(_){reply.error='invalid';}
@@ -4118,6 +4201,7 @@ async function respond493(s,msg){
     }
   }
   if(msg.edit)s.done.set(msg.rid,{...reply,reload:true});
+  if(msg.boards)reply.boards=boards494();
   reply.ids=rows.map(t=>t.id);
   reply.rows=rows.filter(t=>msg.known?.[t.id]!==t.rev);
   reply.states=tSt().map(x=>({id:x.id,name:x.name}));
@@ -4142,9 +4226,20 @@ async function poll493(s){
 }
 function connect493(){
   if(guarded493()||SEC.decoy)return;
+  if(lan493?.received){
+    const file=lan493.received;
+    const sh=openSheet(head('Файл с телефона')+'<div class="sh-b"><p>При добавлении задач архив и дубли по ID пропускаются. Полная замена требует дополнительного подтверждения и завершит обмен.</p><button class="btn primary" id="merge494">Добавить задачи и указания</button><button class="btn" id="full494">Восстановить всю базу</button><button class="btn" id="drop494">Отклонить файл</button></div>');
+    for(const action of ['merge','full','drop'])$('#'+action+'494',sh).onclick=()=>{
+      if(!lan493){closeSheet();return;}
+      if(lan493.received!==file)return;
+      lan493.received=null;closeSheet();render();
+      if(action!=='drop')restoreFrom(file,action==='merge');
+    };
+    return;
+  }
   const plugin=NP('Lan');
   if(!plugin||!CRYPTO_OK){toast('Для запуска обмена нужен новый APK на телевизоре');return;}
-  const sh=openSheet(head('Обмен с телефоном')+'<div class="sh-b"><p>Только для доверенной домашней сети. Любой, кто отсканирует QR, сможет читать и менять все неархивные задачи и указания. Страница загружается по HTTP. Не показывайте код посторонним.</p><div id="qr493"></div><button class="btn primary" id="start493">Открыть доступ на 60 минут</button><button class="btn" data-close>Закрыть окно</button></div>',{small:true});
+  const sh=openSheet(head('Обмен с телефоном')+'<div class="sh-b"><p>Только для доверенной домашней сети. Любой, кто отсканирует QR, сможет менять и удалять в корзину неархивные задачи и указания, перемещать карточки досок и передавать JSON для проверки на ТВ. Страница загружается по HTTP. Не показывайте код посторонним.</p><div id="qr493"></div><button class="btn primary" id="start493">Открыть доступ на 60 минут</button><button class="btn" data-close>Закрыть окно</button></div>',{small:true});
   const b=$('#start493',sh),box=$('#qr493',sh);
   function show(s){
     b.textContent='Отключить телефоны';

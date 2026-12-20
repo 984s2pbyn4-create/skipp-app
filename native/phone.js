@@ -9,25 +9,56 @@ const id=()=>Array.from(random(16),x=>x.toString(16).padStart(2,'0')).join('');
 function encode(a){let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);}
 const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 let states=[],draft=null,pending=null,busy=false;
+let boards=[],shown='',uploading=false;
+const section=()=>$('#section').value;
+const now=new Date();now.setMinutes(now.getMinutes()-now.getTimezoneOffset());$('#day').value=now.toISOString().slice(0,10);
+$('#day').onchange=()=>draw();
+$('#section').onchange=()=>{draw();poll();};
+function drawBoards(){
+  const stamp=JSON.stringify(boards);
+  if(stamp===shown||$('#boards').contains(document.activeElement))return;
+  shown=stamp;
+  const root=$('#boards');root.textContent=boards.length?'':'Нет обычных досок';
+  for(const board of boards){
+    const h=document.createElement('h2');h.textContent=board.title;root.append(h);
+    for(const card of board.cards){
+      const label=document.createElement('label'),sel=document.createElement('select');
+      label.textContent=card.title;label.append(sel);root.append(label);
+      for(const col of board.cols)sel.add(new Option(col.title,col.id));
+      sel.value=card.col;
+      sel.onchange=()=>{
+        if(pending){sel.value=card.col;return;}
+        pending={rid:id(),move:{board:board.id,id:card.id,from:card.col,to:sel.value}};
+        sel.disabled=true;shown='';poll();
+      };
+    }
+  }
+}
 function draw(){
   if(draft)return;
+  const mode=section();
+  $('#boards').hidden=mode!=='boards';$('#transfer').hidden=mode!=='file';$('#day').hidden=mode!=='cal';
+  $('#tasks').hidden=['file','boards'].includes(mode);
+  if(mode==='boards'){drawBoards();return;}
+  if(mode==='file')return;
   const list=$('#list'),q=$('#find').value.toLowerCase();list.textContent='';
   for(const t of rows.values()){
+    if(mode==='cal'&&t.due!==$('#day').value||mode==='mine'&&t.names.length||mode==='orders'&&!t.names.length)continue;
     const text=t.title+'\n'+[t.due,states.find(x=>x.id===t.status)?.name,...t.names].filter(Boolean).join(' · ');
     if(!text.toLowerCase().includes(q))continue;
-    const b=document.createElement('button');b.textContent=text;b.onclick=()=>openTask(t);list.append(b);
+    const b=document.createElement('button');b.textContent=text;b.onclick=()=>{if(!pending)openTask(t);};list.append(b);
   }
   if(!list.children.length)list.textContent='Нет задач';
 }
 function openTask(t){
-  draft=t;$('main').hidden=true;$('form').hidden=false;
+  if(pending)return;$('#remove').hidden=!t.id;draft=t;$('main').hidden=true;$('form').hidden=false;
   $('#state').textContent='';for(const s of states)$('#state').add(new Option(s.name,s.id));
   for(const k of ['title','note','due','priority','remindAt'])$('#'+k).value=t[k]||'';
   $('#state').value=t.status;$('#error').textContent='';$('#copy').hidden=true;
 }
 function closeTask(){draft=null;$('form').hidden=true;$('main').hidden=false;draw();}
 $('#cancel').onclick=closeTask;
-$('#new').onclick=()=>openTask({id:null,status:states[0].id,priority:'mid'});
+$('#new').onclick=()=>openTask({id:null,status:states[0].id,priority:'mid',due:section()==='cal'?$('#day').value:''});
 $('#find').oninput=draw;
 function submit(copy){
   if(pending||!$('form').reportValidity())return;
@@ -38,24 +69,62 @@ function submit(copy){
 }
 $('form').onsubmit=e=>{e.preventDefault();submit(false);};
 $('#copy').onclick=()=>submit(true);
+$('#remove').onclick=()=>{
+  if(pending||!draft.id||!confirm('Переместить «'+draft.title+'» в корзину на ТВ?'))return;
+  pending={rid:id(),edit:{id:draft.id,rev:draft.rev,remove:true}};
+  for(const e of $('form').elements)e.disabled=true;
+  poll();
+};
+async function exchange(msg,signal){
+  const iv=random(12),ct=gcm(bytes,iv).encrypt(new TextEncoder().encode(JSON.stringify(msg)));
+  const res=await fetch('/exchange',{method:'POST',headers:{'X-Skipp':'1'},body:JSON.stringify({iv:encode(iv),ct:encode(ct)}),signal});
+  if(!res.ok)throw Error();
+  const env=await res.json();
+  const result=JSON.parse(new TextDecoder().decode(gcm(bytes,decode(env.iv)).decrypt(decode(env.ct))));
+  if(result.rid!==msg.rid||result.kind!=='reply')throw Error();
+  return result;
+}
+$('#upload').onclick=async()=>{
+  const file=$('#file').files[0],out=$('#progress');
+  if(!file||!file.size||file.size>16777216){out.textContent='Выберите файл JSON до 16 МБ';return;}
+  if(pending||uploading)return;
+  uploading=true;$('#upload').disabled=$('#section').disabled=true;
+  try{
+    const raw=new Uint8Array(await file.arrayBuffer()),size=98304,total=Math.ceil(raw.length/size),session=id();
+    const d=JSON.parse(new TextDecoder().decode(raw));
+    if(!Array.isArray(d?.tasks)&&d?.skipp!=='enc1'){out.textContent='Выберите обычную резервную копию СКиПП';return;}
+    for(let i=0;i<total;i++){
+      const msg={rid:id(),kind:'request',chunk:{id:session,total,i,data:encode(raw.subarray(i*size,(i+1)*size))}};
+      let reply;
+      for(let retry=0;retry<3&&!reply;retry++){
+        const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),16000);
+        try{reply=await exchange(msg,ctl.signal);}catch(_){}finally{clearTimeout(timer);}
+      }
+      if(!reply)throw Error();
+      if(reply.error){out.textContent=reply.error==='waiting'?'На телевизоре уже ожидает файл':'ТВ не принял файл. Повторите позже';return;}
+      out.textContent='Передано '+Math.round(100*(i+1)/total)+'%';
+    }
+    out.textContent='Файл передан. Нажмите «Принять файл» на ТВ и подтвердите импорт.';
+  }catch(_){out.textContent='Проверьте файл JSON и подключение к ТВ';}
+  finally{uploading=false;$('#upload').disabled=$('#section').disabled=false;}
+};
 async function poll(){
-  if(busy)return;busy=true;
+  if(busy||uploading)return;busy=true;
   const send=pending, rid=send?.rid||id(), ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),16000);
   try{
-    const msg={rid,kind:'request',edit:send?.edit,known:rows.size>800?{}:Object.fromEntries(Array.from(rows,([k,t])=>[k,t.rev]))};
-    const iv=random(12),ct=gcm(bytes,iv).encrypt(new TextEncoder().encode(JSON.stringify(msg)));
-    const res=await fetch('/exchange',{method:'POST',headers:{'X-Skipp':'1'},body:JSON.stringify({iv:encode(iv),ct:encode(ct)}),signal:ctl.signal});
-    if(!res.ok)throw Error();
-    const env=await res.json();
-    const data=JSON.parse(new TextDecoder().decode(gcm(bytes,decode(env.iv)).decrypt(decode(env.ct))));
-    if(data.rid!==rid||data.kind!=='reply')throw Error();
+    const msg={rid,kind:'request',move:send?.move,boards:section()==='boards',edit:send?.edit,known:rows.size>800?{}:Object.fromEntries(Array.from(rows,([k,t])=>[k,t.rev]))};
+    const data=await exchange(msg,ctl.signal);
+    if(data.boards)boards=data.boards;
     if(data.error==='busy'){$('#status').textContent='Закройте диалог на ТВ. Повторяем…';return;}
     if(data.ids){
       const ids=new Set(data.ids);for(const k of rows.keys())if(!ids.has(k))rows.delete(k);
       for(const row of data.rows)rows.set(row.id,row);
       states=data.states;$('#new').disabled=!states.length;
     }
-    if(send){
+    if(send?.move){
+      pending=null;shown='';
+      if(data.error)alert('Карточка изменилась на ТВ. Проверьте столбец.');
+    }else if(send){
       pending=null;for(const e of $('form').elements)e.disabled=false;
       if(data.saved)closeTask();
       else if(data.error==='conflict'){

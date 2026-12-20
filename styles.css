@@ -645,3 +645,7 @@ body.privacy #pop493,body.locked #pop493{display:none}
 #alerts493 .notice493{justify-content:flex-start;white-space:normal;overflow-wrap:anywhere;text-align:left;font-size:16px;width:100%;height:auto}
 @media(min-width:950px){body :is(button,input,textarea,select,[data-open]):focus-visible{outline:3px solid #e7aa3c!important;outline-offset:-3px;box-shadow:0 0 0 2px #172534!important}}
 @media(max-width:540px){#top .acts .btn.sm{padding:5px;font-size:12px}#top .acts{margin-left:auto}}
+.days494{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,12px);margin:14px 0}
+.days494 .btn{min-width:0;flex-direction:column;gap:3px;padding:8px 0;font-size:14px}
+.days494 b{font-size:19px}
+.days494:has(~ .sk-dashboard-shell){display:none}
