@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(Duty.class);
         registerPlugin(Sergeant.class);
         super.onCreate(state);
+        getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     }
     void keyboardState(boolean edit,boolean hardware) {
         editing=edit;physical=hardware;

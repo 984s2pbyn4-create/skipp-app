@@ -670,7 +670,7 @@ body{font-size:calc(16px * var(--font51,1))}
 #query51,#type51{width:100%;margin-bottom:10px}
 #size51 button{min-width:55px}
 #top .acts{flex-wrap:wrap}
-.nav{min-height:0;overflow-y:auto}
+.side > .nav{flex:0 0 auto;overflow:visible}.side > .grow{flex:1 0 8px}
 .btn-row{flex-wrap:wrap}
 .sh-b .btn,.notice493{white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto}
 
@@ -678,3 +678,24 @@ body{font-size:calc(16px * var(--font51,1))}
 #rows51{max-height:calc(42vh / var(--zoom51,1))}
 #switch51bar,.notice493{overflow-wrap:anywhere}
 main .notice493{display:flex;width:100%;text-align:left;justify-content:flex-start;white-space:normal;height:auto;margin-top:8px}
+@media(min-width:951px){
+ .side{overflow-x:hidden;overflow-y:auto;scroll-padding-block:12px;overscroll-behavior:contain}
+ .side > *{flex-shrink:0}
+ .side .nav button{flex:none;min-height:42px;height:auto;line-height:1.25}
+ .side .nav button span{overflow-wrap:normal;word-break:normal}
+ .side .nav:last-child{padding-bottom:10px}
+ .sec-h.bad h2,.tile[data-stat="overdue"] span,.ski-stat-2 .ski-stat-label{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+ .ext-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(156px * var(--font51,1))),1fr))}
+}
+@media(min-width:951px) and (max-height:800px){
+ .side .mark-img{max-height:76px;width:auto;object-fit:contain}
+ .side .nav button{padding-block:7px;min-height:36px}
+ .side .nav-sep{margin-block:5px}
+}
+@media(min-width:951px){
+ .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(137px * var(--font51,1) + 20px)),1fr))}
+ .tile{min-width:0;padding:12px}
+ .tile span{overflow-wrap:normal;word-break:normal}
+ .tile[data-stat="overdue"] span{white-space:nowrap}
+ .side .nav button span:not(.cnt){font-size:min(calc(16px * var(--font51,1)),19px)}
+}

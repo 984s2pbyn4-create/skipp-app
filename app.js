@@ -1,4 +1,4 @@
-/* СКиП v5.1.0 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v5.1.1 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -107,7 +107,7 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='5.1.0';
+const SKIPP_VERSION='5.1.1';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
@@ -3276,6 +3276,14 @@ async function cachedSplashBlob(path){
   }catch(err){console.warn('Не удалось открыть локальное видео',err);return null;}
 }
 let SKIPP_FORCE_CLOSE_SPLASH=null;
+async function intro511(){
+  await load500;
+  if(guarded493()||SEC.decoy||voice495||document.hidden)return;
+  if(!sound500.clips?.greet)return toast('Для доклада загрузите Sergeant_511.json в настройках Сержанта');
+  if(!sound500.enabled||!sound500.level)return toast('Озвучка Сержанта отключена');
+  try{await say51(report51(Date.now(),'greet'));}
+  catch(_){toast('Доклад недоступен. Проверьте голос в настройках Сержанта');}
+}
 function showSplash(then){
   const portrait = window.matchMedia('(orientation: portrait)').matches;
   const live = splashLiveData();
@@ -3306,7 +3314,7 @@ function showSplash(then){
   const candidates=rawCandidates.filter((x,i,a)=>a.findIndex(y=>y.path===x.path&&y.cached===x.cached)===i);
   let ctx=INTRO_AUDIO_CONTEXT; INTRO_AUDIO_CONTEXT=null;
   const soundOn=D.settings.splashSound!==false;
-  const reportOn=soundOn && D.settings.splashRadio!==false;const radioOn=false;
+  const reportOn=D.settings.splashRadio!==false;const radioOn=false;
   let soundtrack=null,radioSource=null,musicGain=null,radioStarted=false,radioBuffer=null,radioPromise=null;
   let soundtrackBuffer=null,soundtrackPromise=null;
   let playing=false;
@@ -3320,14 +3328,14 @@ function showSplash(then){
     document.removeEventListener('visibilitychange',onVisibility);
     clearTimeout(loadTimeout);clearTimeout(durationTimeout);clearTimeout(failTimer);
   };
-  const close=()=>{
+  const close=(announce=true)=>{
     if(done)return; done=true;clean();stopAudio();SKIPP_FORCE_CLOSE_SPLASH=null;
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
     video.pause();video.removeAttribute('src');video.load();
     if(cachedMovieURL){URL.revokeObjectURL(cachedMovieURL);cachedMovieURL=null;}
-    ov.classList.add('out');setTimeout(()=>{ov.remove();if(reportOn&&(videoEnded||fallback)&&!guarded493())load500.then(()=>{if(!voice495&&sound500.clips?.greet)say51(report51(Date.now(),'greet'));else cue500('listen');});if(then && !SEC.locked && !document.body.classList.contains('privacy'))then();},240);
+    ov.classList.add('out');setTimeout(()=>{ov.remove();if(reportOn&&announce&&NATIVE)intro511();if(then && !SEC.locked && !document.body.classList.contains('privacy'))then();},240);
   };
-  SKIPP_FORCE_CLOSE_SPLASH=close;
+  SKIPP_FORCE_CLOSE_SPLASH=()=>close(false);
   const showFallback=()=>{
     if(done||fallback)return;fallback=true;video.pause();stopAudio();
     if(cachedMovieURL){video.removeAttribute('src');video.load();URL.revokeObjectURL(cachedMovieURL);cachedMovieURL=null;}
@@ -3723,11 +3731,25 @@ async function handle(a, el){
     case 'event51':{const row=D.routine.find(x=>x.id===id);if(row)event51(row,row.wake);break;}
     case 'stop51':hush500();if(local51)await exchange495(remote495,{cue51:'stop'}).catch(()=>toast('Нет связи'));else NP('Duty')?.stop();break;
     case 'test51':if(local51)await exchange495(remote495,{cue51:'test'}).catch(()=>toast('Нет связи'));else if(sound500.clips?.wake)say51(report51(Date.now(),'wake'));else toast('Загрузите голос 5.1');break;
+    case 'try511':{
+      if(local51)return toast('Запустите проверку на самом телевизоре');
+      const api=NP('Duty');if(!api)return toast('Требуется Android');
+      const opt=await api.status();
+      if(!opt.exact||!opt.notifications){await api.allow();toast('После выдачи разрешений повторите проверку');break;}
+      if(opt.volume===0){toast('Прибавьте громкость '+(opt.tv?'мультимедиа':'будильника'));break;}
+      if(D.routine.some(x=>!x.disabled&&x.at>Date.now()&&x.at<Date.now()+60000))return toast('Уже есть сигнал в ближайшую минуту');
+      if(D.routine.filter(x=>!x.disabled&&x.at>Date.now()).length>=60)return toast('Заняты все 60 сигналов');
+      const at=Date.now()+30000;
+      if(commit(()=>{D.routine.push({at,id:uid(),title:'Проверка будильника',wake:true,disabled:false});})&&await LAST_COMMIT_RESULT){
+        if(await schedule51(true)){if(!remote495&&sound500.clips?.alarmCheck)cue500('alarmCheck');await alarmStatus511(api,'Проверка через 30 секунд');}
+      }
+      break;
+    }
     case 'allow51':{
       const api=NP('Duty');if(local51||!api){toast('Проверьте разрешения на самом устройстве Android');break;}
       const opt=await api.status();
       if(!opt.exact||!opt.notifications)await api.allow();
-      else if(await schedule51(true))toast('Разрешения выданы · запланировано сигналов '+(await api.status()).count);
+      else {await schedule51(true);await alarmStatus511(api,'Состояние будильника');}
       break;
     }
     case 'sg495': assistant495(remote495);break;
@@ -3862,7 +3884,7 @@ document.addEventListener('visibilitychange', () => {
   const al = autolockMin();
   if (pinSet() && !SEC.locked && al > 0 && SEC.hiddenAt && Date.now() - SEC.hiddenAt >= al * 60000) lockNow();
   if(!SEC.locked && !$('.lock-screen')){
-    document.body.classList.remove('privacy');autoArchive();render();
+    document.body.classList.remove('privacy');autoArchive();render();if(D.routine?.length&&!local51)schedule51();
   }
 });
 window.addEventListener('storage', e => {
@@ -3979,7 +4001,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=510').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=511').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -4215,6 +4237,7 @@ async function respond493(s,msg){
   if(msg.sync51)return server51(s,msg.sync51,reply);
   if(s.full51&&msg.cue51){
     if(msg.cue51==='stop'){hush500();NP('Duty')?.stop();}
+    else if(msg.cue51==='listen'){await load500;await play500(greeting511());}
     else if(msg.cue51==='test')say51(report51(Date.now(),'wake'));
     else if(['listen','repeat','confirm','cancelled','tv_connected','created','sync','saved','done','rescheduled','understood','affirm','time_request','date_request','scheduled','remind'].includes(msg.cue51))await play500(msg.cue51);
     return {...reply,onTV:true};
@@ -4362,7 +4385,7 @@ const sound500={enabled:pref493('voice','on')==='on',level:Math.max(0,Math.min(1
 async function decode500(raw){
   if(typeof raw!=='string'||raw.length>16777216)throw Error('size');
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)));
-  if(![hash500,'04e372866f4d40abf07e1630a55a81a1e4d167c87abae46d1bc26218e4d22069'].includes(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')))throw Error('pack');
+  if(![hash500,'78ac46245f665acf2448177d344d5b3119f0cae6e7b0f1535e0b17a261c2a057','04e372866f4d40abf07e1630a55a81a1e4d167c87abae46d1bc26218e4d22069'].includes(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')))throw Error('pack');
   return JSON.parse(raw).clips;
 }
 function storage500(value){
@@ -4379,6 +4402,20 @@ function storage500(value){
   });
 }
 const load500=NATIVE?storage500().then(async raw=>{if(raw)sound500.clips=await decode500(raw);}).catch(()=>{}):Promise.resolve();
+const ready511=['Да, командир!','На приёме, командир!','На связи!','Жду ваших указаний.','Слушаю вас, командир.','Сержант на связи.'];
+let bag511=[],last511='';
+function greeting511(){
+  if(!sound500.clips?.ready1)return 'listen';
+  if(!bag511.length){
+    bag511=['listen',...ready511.map((_,i)=>'ready'+(i+1))];
+    for(let i=bag511.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));[bag511[i],bag511[j]]=[bag511[j],bag511[i]];
+    }
+    const n=bag511.length-1;
+    if(last511===bag511[n])[bag511[0],bag511[n]]=[bag511[n],bag511[0]];
+  }
+  return last511=bag511.pop();
+}
 function hush500(){
   sound500.epoch++;
   sound500.player?.stop();
@@ -4395,15 +4432,19 @@ async function play500(id,manual=false,combined=''){
   const clip=combined||sound500.clips?.[id];
   if(clip){
     const played=await new Promise(resolve=>{
+      let url='';
       const a=new Audio(),timer=setTimeout(()=>end(false),combined?90000:8000);
       const end=ok=>{
-        clearTimeout(timer);a.onended=a.onerror=null;a.pause();a.removeAttribute('src');
+        clearTimeout(timer);if(url)URL.revokeObjectURL(url);a.onended=a.onerror=null;a.pause();a.removeAttribute('src');
         if(sound500.player?.audio===a)sound500.player=null;
         resolve(ok);
       };
       sound500.player={audio:a,stop:()=>end(false)};
       a.volume=sound500.level/100;a.onended=()=>end(true);a.onerror=()=>end(false);
-      a.src='data:audio/wav;base64,'+clip;
+      if(combined){
+        url=URL.createObjectURL(new Blob([b64d(clip)],{type:'audio/wav'}));
+        a.src=url;
+      }else a.src='data:audio/wav;base64,'+clip;
       a.play().catch(()=>end(false));
     });
     if(played||token!==sound500.epoch)return;
@@ -4422,10 +4463,11 @@ async function install500(raw){
     await storage500(raw);sound500.clips=clips;
     schedule51();toast('Голос установлен · '+Object.keys(clips).length+' записей');
     await play500('listen');
-  }catch(_){toast('Проверьте файл Sergeant_51.json и свободное место');}
+  }catch(_){toast('Проверьте файл Sergeant_511.json и свободное место');}
 }
 function preview500(){
   const lines=[["listen", "Сержант слушает."], ["affirm", "Так точно!"], ["understood", "Вас понял, командир."], ["created", "Задача создана."], ["saved", "Изменения сохранены."], ["rescheduled", "Срок перенесён."], ["done", "Задача выполнена."], ["cancelled", "Действие отменено."], ["repeat", "Повторите команду."], ["date_request", "Уточните дату."], ["time_request", "На какое время?"], ["delete_confirm", "Подтвердите удаление задачи."], ["read_list", "Озвучить список?"], ["calendar", "Открываю календарь."], ["tv_connected", "Телевизор подключён."], ["tv_show", "Вывожу список на экран."], ["sync", "Данные обновлены."], ["alert", "Внимание, командир!"], ["one", "Осталась одна задача."], ["two", "На сегодня две задачи."], ["five", "На завтра пять задач."], ["overdue", "Срок исполнения истёк."], ["date", "Сегодня понедельник, двадцать первое декабря."], ["clock", "Сейчас девять часов тридцать пять минут."], ["meeting", "Через десять минут начнётся совещание."], ["evening", "Командир, все задачи на сегодня выполнены."]];
+  if(sound500.clips?.ready1)lines.unshift(...ready511.map((title,i)=>['ready'+(i+1),title]));
   if(sound500.clips?.wake)lines.unshift(['sample51','Доклад на текущую минуту'],['wake','Командир, подъём!'],['confirm','Выберите задачи и подтвердите действие.'],['scheduled','Принято. Будильник установлен.'],['remind','Напоминание установлено.']);
   const sheet=openSheet(head('Проверка голоса')+'<div class="sh-b"><p class="hint">Числа, дата и время — примеры произношения.</p><div class="menu">'+lines.map(([id,text],i)=>'<button type="button" data-clip="'+id+'">'+(i+1)+'. '+esc(text)+'</button>').join('')+'</div></div>',{onClose:hush500});
   for(const btn of $$('[data-clip]',sheet))btn.onclick=()=>btn.dataset.clip==='sample51'?say51(report51(Date.now(),'greet')):play500(btn.dataset.clip);
@@ -4433,14 +4475,14 @@ function preview500(){
 function settings500(){
   if(guarded493()||SEC.decoy)return;
   const sh=openSheet(head('Сержант · голос')+'<div class="sh-b"><div class="rank495">'+badge495+'<strong id="status500"></strong></div>'+
-    '<p class="hint">Файл Sergeant_51.json устанавливается один раз. Звучат только записи Сержанта. Подробности и названия задач показаны на экране. Громкость зависит и от уровня мультимедиа устройства.</p>'+
+    '<p class="hint">Файл Sergeant_511.json устанавливается один раз. Звучат только записи Сержанта. Подробности и названия задач показаны на экране. Громкость зависит и от уровня мультимедиа устройства.</p>'+
     '<div class="btn-row"><button class="btn" id="toggle500"></button><button class="btn" id="try500">Проверить</button></div>'+
     '<p>Громкость речи · <b id="level500"></b></p><div class="btn-row"><button class="btn" id="less500">− 10</button><button class="btn" id="more500">+ 10</button></div>'+
     '<p class="hint">Напоминания озвучиваются при включённом звуке уведомлений в открытом приложении.</p>'+
     '<div class="btn-row"><button class="btn primary" id="pick500">Загрузить голос</button><button class="btn" id="erase500">Убрать голос</button></div></div>',{small:true,onClose:hush500});
   const get=id=>$('#'+id+'500',sh),s=sound500;
   function refresh(){
-    get('status').textContent=s.clips?(s.clips.wake?'Сержант · 5.1':'Голос № 2 · 26 реплик'):'Без голоса · загрузите пакет';
+    get('status').textContent=s.clips?(s.clips.ready1?'Сержант · 5.1.1 · 140 записей':s.clips.wake?'Сержант · 5.1 · обновите голос':'Голос № 2 · 26 реплик'):'Без голоса · загрузите пакет';
     get('toggle').textContent='Озвучка · '+(s.enabled?'вкл':'выкл');
     get('level').textContent=s.level+'%';
     get('try').textContent=s.clips?'Проверить 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
@@ -4457,7 +4499,7 @@ function settings500(){
       if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
       if(sh.isConnected&&!guarded493())await install500(data.text);
       refresh();
-    }catch(e){if(e.code!=='CANCEL')toast('Выберите Sergeant_51.json или передайте голос с телефона');}
+    }catch(e){if(e.code!=='CANCEL')toast('Выберите Sergeant_511.json или передайте голос с телефона');}
   };
   get('erase').onclick=async()=>{
     try{await storage500(null);hush500();s.clips=null;schedule51();refresh();}catch(_){toast('Не удалось удалить голос');}
@@ -4496,7 +4538,7 @@ function answer500(text,answer){
   return c.type==='unknown'?'repeat':'understood';
 }
 function result501(text,answer){
-  if(['brief','day','next'].includes(command495(text).type)){
+  if(['brief','day','next','help','wakeTime','morning'].includes(command495(text).type)){
     const sheet=openSheet(head('Сержант · ответ')+'<div class="sh-b"><p style="white-space:pre-wrap;overflow-wrap:anywhere"></p><button class="btn primary" data-close>Готово</button></div>',{small:true});
     $('p',sheet).textContent=answer;
   }else toast(answer);
@@ -4797,14 +4839,27 @@ function say51(keys,manual=false){
 }
 function reply51(value,answer){
   const c=command495(value);
-  if(c.type==='alarm'||c.type==='danger'||c.type==='finish')return;
+  if(['alarm','danger','finish','stopAlarm'].includes(c.type))return;
   if(!sound500.clips?.wake)return cue500(answer500(value,answer));
+  if(c.type==='morning')return say51(report51(Date.now(),'greet'));
+  if(c.type==='help')return cue500(sound500.clips.help?'help':'affirm');
+  if(c.type==='checkAlarm')return cue500('affirm');
+  if(c.type==='wakeTime'){
+    const next=nextWake511();
+    if(!next)return cue500(sound500.clips.noWake?'noWake':'none');
+    const t=new Date(next.at);
+    return say51([...(sound500.clips.nextWake?['nextWake']:[]),...time51(t).slice(1),'_',...date51(t).slice(1)]);
+  }
   if(c.type==='brief')return say51(['report','also',...num51(metrics51(Date.now()).active),'_','tasks',...num51(metrics51(Date.now()).count),'_','late',...num51(metrics51(Date.now()).late),'_','doneToday',...num51(D.tasks.filter(finished493).length),'_',...metrics51(Date.now()).nextWords]);
   if(c.type==='clock')return say51(time51(new Date()));
   if(c.type==='date')return say51(date51(new Date()));
   if(c.type==='day'){
     const d=addDays(today(),c.offset);
     const count=D.tasks.filter(t=>!t.archived&&!isDone(t)&&t.due===d).length;
+    if(sound500.clips.tomorrow){
+      if(!count&&!c.offset)return cue500('noTasks');
+      return say51([['tasks','tomorrow','afterTomorrow'][c.offset],...num51(count)]);
+    }
     return say51([...(c.offset?[...date51(parseD(d)).slice(1),'_']:['tasks']),...num51(count)]);
   }
   if(c.type==='overdue'||c.type==='find')return say51([...(c.type==='overdue'?['late']:[]),...num51(D.tasks.filter(extTaskMatches).length)]);
@@ -4822,12 +4877,23 @@ function startDanger51(kind,sh){
   $('.sh-b',sh).innerHTML='<h2>'+(kind==='drone'?'Беспилотная':'Ракетная')+' опасность</h2><button class="btn danger" data-close>Остановить</button>';
   say51(['siren',kind,'_',kind]);
 }
+async function alarmStatus511(api,title){
+  const v=await api.status();
+  const clock=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const info=['Сигналов в Android · '+v.count,
+    v.next?'Следующий · '+new Date(v.next).toLocaleDateString('ru-RU')+' в '+clock(v.next):'Ближайших сигналов нет',
+    'Громкость '+(v.tv?'мультимедиа':'будильника')+' · '+v.volume+' из '+v.max,
+    v.volume===0?'Прибавьте громкость на устройстве':'',
+    sound500.clips?.wake&&sound500.enabled?'Голос Сержанта включён':'Без голосового доклада · загрузите голос и включите озвучку',
+    v.last?'Последнее событие · '+clock(v.lastTime)+' · '+v.last:''];
+  openSheet(head(title)+'<div class="sh-b">'+info.filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')+'<button class="btn" data-close>Закрыть</button></div>',{small:true});
+}
 function routine51(){
   const rows=(D.routine||[]).slice().sort((a,b)=>a.at-b.at);
   const upcoming=rows.filter(x=>x.at>Date.now()&&!x.disabled);
   return '<div class="bar"><button class="btn primary" data-a="new51">+ Мероприятие</button><button class="btn" data-a="wake51">+ Будильник</button><button class="btn" data-a="stop51">Остановить звук</button></div>'+
-    '<p class="hint">Разовые сигналы по местному времени. Для работы в фоне разрешите уведомления и точные будильники. Громкость задаёт канал будильника Android. Для доклада используются данные последнего сохранения.</p>'+
-    '<div class="btn-row"><button class="btn" data-a="allow51">Разрешения и статус</button><button class="btn" data-a="test51">Пример доклада</button></div><h3>Предстоит · '+upcoming.length+'</h3>'+
+    '<p class="hint">Разовые сигналы по местному времени. Для работы в фоне разрешите уведомления и точные будильники. На ТВ проверьте громкость мультимедиа, на телефоне — будильника. Для доклада используются данные последнего сохранения.</p>'+
+    '<div class="btn-row"><button class="btn" data-a="allow51">Разрешения и статус</button><button class="btn" data-a="test51">Пример доклада</button>'+(local51?'':'<button class="btn" data-a="try511">Тест через 30 секунд</button>')+'</div><h3>Предстоит · '+upcoming.length+'</h3>'+
     (rows.length?rows.map(x=>'<button class="btn notice493" data-a="event51" data-id="'+esc(x.id)+'">'+(x.disabled?'Отключено · ':x.at<Date.now()?'Прошло · ':'')+fmtDT(x.at)+' · '+esc(x.title)+'</button>').join(''):'<p>Записей пока нет.</p>');
 }
 function parseAlarm51(q,now=new Date()){
@@ -4841,13 +4907,15 @@ function parseAlarm51(q,now=new Date()){
     const parts=w.split(' ');
     return parts.every(k=>Object.prototype.hasOwnProperty.call(digits,k))?sp+parts.reduce((n,k)=>n+digits[k],0):a;
   });
+  text=text.replace(/(^|\s)(?:в |на )?час(?=\s+дня|\s+ночи|$)/,'$1в 1');
   const rel=text.match(/через (\d{1,4}) (минут[уы]?|час(?:а|ов)?)/);
-  const m=text.match(/(?:^|\s)(?:в |на |к )?(\d{1,2})(?:(?::|\s+час(?:а|ов)?\s+|\s+)(\d{1,2})(?:\s*минут[уы]?)?|\s*час(?:а|ов)?)?(?:\s+(утра|вечера))?(?=\s|$|,)/);
+  const m=text.match(/(?:^|\s)(?:в |на |к )?(\d{1,2})(?:(?::|\s+час(?:а|ов)?\s+|\s+)(\d{1,2})(?:\s*минут[уы]?)?|\s*час(?:а|ов)?)?(?:\s+(утра|вечера|дня|ночи))?(?=\s|$|,)/);
   const t=new Date(now);
   if(rel){t.setTime(+now+Number(rel[1])*(rel[2].startsWith('час')?3600000:60000));text=text.replace(rel[0],'');}
   else if(m){
     let h=Number(m[1]),min=Number(m[2]||0);
-    if(m[3]==='вечера'&&h<12)h+=12;
+    if(['вечера','дня'].includes(m[3])&&h<12)h+=12;
+    if(m[3]==='ночи'&&h===12)h=0;
     if(h>23||min>59)return null;
     t.setHours(h,min,0,0);
     if(text.includes('послезавтра'))t.setDate(t.getDate()+2);
@@ -4859,9 +4927,10 @@ function parseAlarm51(q,now=new Date()){
 }
 function event51(row={},wake=false){
   const time=new Date(row.at||Date.now()+3600000);
+  const initialTime=ymd(time)+'T'+pad(time.getHours())+':'+pad(time.getMinutes());
   const sh=openSheet(head((wake?'Будильник':'Мероприятие')+(local51?' · ТВ':''))+'<div class="sh-b"><label class="fld">Название<input id="name51" maxlength="160" value="'+esc(row.title||(wake?'Подъём':''))+'"></label><label class="fld">Дата и время<input type="datetime-local" id="at51" value="'+ymd(time)+'T'+pad(time.getHours())+':'+pad(time.getMinutes())+'"></label><label class="pick51"><input id="enable51" type="checkbox" '+(!row.disabled?'checked':'')+'>Сигнал включён</label><p class="hint">Будильник повторяет доклад до двух минут. Остановка через уведомление или распорядок дня.</p></div>'+foot({del:!!row.id}),{small:true});
   bindFoot(sh,{onSave:async()=>{
-    const title=$('#name51',sh).value.trim(),at=Date.parse($('#at51',sh).value),disabled=!$('#enable51',sh).checked;
+    const title=$('#name51',sh).value.trim(),at=row.at&&$('#at51',sh).value===initialTime?row.at:Date.parse($('#at51',sh).value),disabled=!$('#enable51',sh).checked;
     if(!title||!Number.isFinite(at)||!disabled&&at<=Date.now()){toast('Укажите название и время в будущем');return false;}
     if(!disabled){
       const other=D.routine.filter(x=>x.id!==row.id&&!x.disabled&&x.at>Date.now());
@@ -4879,7 +4948,7 @@ function event51(row={},wake=false){
     if(!commit(()=>{D.routine=D.routine.filter(x=>x.id!==row.id);D.routine.push(data);})||!await LAST_COMMIT_RESULT)return false;
     if(local51?remote495?.scheduled===true:await schedule51(true)){
       if(!disabled)cue500(wake?'scheduled':'remind');toast('Сохранено · '+fmtDT(at));
-    }
+    }else if(!disabled)toast('Запись сохранена. Проверьте сигнал в «Разрешения и статус»');
     return true;
   },onDelete:()=>commit(()=>{D.routine=D.routine.filter(x=>x.id!==row.id);})});
 }
@@ -4903,7 +4972,9 @@ async function schedule51(now=false){
       items.push({at:x.at,wake:x.wake,keys});
     }
 
-    await api.update({items,voice});return true;
+    const result=await api.update({items,voice});
+    if(result&&Number.isInteger(result.count)&&result.count!==items.length)throw Error('count');
+    return true;
   }catch(_){toast('Проверьте разрешения и расписание сигналов · максимум 60');return false;}
 }
 function normal51(s){
@@ -4989,8 +5060,13 @@ function size51(){
   }
 }
 function special51(q){
+  if(/^(?:помощь|что ты умеешь|твои команды|команды|список команд|покажи команды|что можно спросить)$/.test(q))return {type:'help'};
+  if(/^(?:когда (?:подъем|вставать|будильник|ближайший будильник|следующий будильник)|на (?:который|какой) час (?:поставлен )?будильник|во сколько (?:мне )?(?:вставать|подъем|будильник|ты меня разбудишь)|на сколько (?:стоит |поставлен )?будильник)$/.test(q))return {type:'wakeTime'};
+  if(/^(?:проверь|проверить|тест) будильник[а]?$/.test(q))return {type:'checkAlarm'};
+  if(/^(?:утренний доклад|доложи на сегодня|доклад на сегодня|доброе утро)$/.test(q))return {type:'morning'};
   if(/^(?:объяви |включи )?(?:беспилотная|беспилотную|ракетная|ракетную) (?:опасность|тревогу)$/.test(q))return {type:'danger',kind:q.includes('ракет')?'rocket':'drone'};
   if(/^(?:(?:поставь |установи )?будильник|разбуди|напомни|добавь мероприятие)(?: |$)/.test(q))return {type:'alarm',q};
+  if(/^(?:выключи|останови|отключи) (?:будильник|сигнал|звук)$/.test(q))return {type:'stopAlarm'};
   if(/^(?:что дальше|когда (?:следующее|ближайшее) (?:совещание|мероприятие)|что по распорядку|что по плану|ближайшее мероприятие|доложи распорядок)$/.test(q))return {type:'next',meeting:q.includes('совещание')};
   if(/^(?:доложи|доложи обстановку|доклад|обстановка|доложи по задачам)$/.test(q))return {type:'brief'};
   if(/^(сколько времени|который час|время|какое сейчас время)$/.test(q))return {type:'clock'};
@@ -5028,8 +5104,27 @@ function command495(value){
   }
   return {type:'unknown'};
 }
+function nextWake511(){
+  return (D.routine||[]).filter(x=>x.wake&&!x.disabled&&x.at>Date.now()).sort((a,b)=>a.at-b.at)[0];
+}
 function run495(value){
   const c=command495(value),active=D.tasks.filter(t=>!t.archived&&!isDone(t));
+  if(c.type==='help')return [
+    'Доклады','«Доброе утро», «Доложи обстановку», «Что на завтра?», «Что дальше?»',
+    'Распорядок дня','«Разбуди в шесть утра», «Когда подъём?», «Останови будильник», «Напомни через 15 минут о совещании»',
+    'Задачи','«Создай задачу купить бумагу на завтра», «Перенеси задачу купить бумагу на пятницу», «Заверши задачу бумага»',
+    'Разделы','«Открой ЖУПиОР», «Покажи абонентов», «Открой архив», «Открой корзину»'
+  ].join('\n');
+  if(c.type==='wakeTime'){
+    const next=nextWake511();
+    return next?'Ближайший подъём · '+fmtDT(next.at):'Активных будильников нет.';
+  }
+  if(c.type==='morning'){
+    const m=metrics51(Date.now());
+    return 'На сегодня · '+m.count+'. Просрочено · '+m.late+'. '+(m.next?m.next.title+' · '+fmtDT(m.next.at):'Ближайших мероприятий нет.');
+  }
+  if(c.type==='checkAlarm'){go('routine');return 'Открыл распорядок дня. Нажмите «Тест через 30 секунд» на нужном устройстве.';}
+  if(c.type==='stopAlarm'){hush500();NP('Duty')?.stop();return 'Текущий сигнал остановлен.';}
   if(c.type==='finish'){finish51(c.term,null);return 'Выберите задачи для завершения.';}
   if(c.type==='alarm'){
     go('routine');const item=parseAlarm51(c.q);
@@ -5112,7 +5207,7 @@ function assistant495(destination=null){
     '<div class="sh-b"><div class="rank495">'+badge495+'<strong id="say495">Сержант слушает</strong></div>'+
     '<textarea id="command495" rows="2" placeholder="Произнесите или введите команду"></textarea>'+
     '<div class="btn-row"><button class="btn" id="again495">Повторить</button><button class="btn primary" id="run495">Выполнить</button></div>'+
-    '<p class="hint">«Разбуди в 06:00» · «Напомни через 15 минут о совещании» · «Зачитай сводку» · «Что на завтра?» · «Открой уведомления» · «Заверши задачу купить бумагу» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
+    '<p class="hint">«Что ты умеешь?» · «Когда подъём?» · «Разбуди в 06:00» · «Напомни через 15 минут о совещании» · «Зачитай сводку» · «Что на завтра?» · «Открой уведомления» · «Заверши задачу купить бумагу» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
     '<p class="hint">Голос распознаёт служба Android. Для неё может потребоваться интернет.</p></div>',{small:true,onClose:stop495});
   const field=$('#command495',sh),label=$('#say495',sh),again=$('#again495',sh),run=$('#run495',sh);
   const alive=()=>voice495===v&&sh.isConnected&&!guarded493()&&(!destination||destination===remote495);
@@ -5148,9 +5243,9 @@ function assistant495(destination=null){
   async function listen(){
     if(!alive()||v.running)return;
     run.disabled=again.disabled=true;label.textContent='Сержант слушает';
-    if(destination)await targetCue51(destination,'listen');else await play500('listen',true);
+    if(destination)await targetCue51(destination,'listen');else {await load500;if(alive())await play500(greeting511(),true);}
     if(!alive())return;
-    if(!destination&&!sound500.clips&&!v.warned){v.warned=true;label.parentElement.insertAdjacentHTML('afterend','<p class="hint">Для озвучки загрузите Sergeant_51.json в настройках Сержанта.</p>');}
+    if(!destination&&!sound500.clips&&!v.warned){v.warned=true;label.parentElement.insertAdjacentHTML('afterend','<p class="hint">Для озвучки загрузите Sergeant_511.json в настройках Сержанта.</p>');}
     label.textContent='Говорите…';
     try{
       const r=await NP('TvTools').dictate();

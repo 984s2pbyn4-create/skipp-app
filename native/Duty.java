@@ -38,9 +38,29 @@ public class Duty extends Plugin {
         return true;
     }
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("skipp_duty51",0);}
+    static boolean tv(Context c){
+        return (c.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_TYPE_MASK)==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+    static void state(Context c,String msg){
+        prefs(c).edit().putString("last",msg).putLong("lastTime",System.currentTimeMillis()).apply();
+    }
+    static final Handler timer=new Handler(Looper.getMainLooper());
+    static final Object timerGroup=new Object();
+    static final String FIRE="ru.skipp.app.DUTY";
     @PluginMethod public void status(PluginCall call){
         JSObject v=new JSObject();v.put("exact",exact(getContext()));v.put("notifications",notifications(getContext()));
-        v.put("count",prefs(getContext()).getInt("count",0));call.resolve(v);
+        Context c=getContext();
+        SharedPreferences p=prefs(c);
+        long now=System.currentTimeMillis(),next=0;
+        int n=0,base=p.getInt("base",0);
+        for(int i=base;i<base+p.getInt("count",0);i++){
+            long t=p.getLong("t"+i,0);
+            if(t>now){n++;if(next==0||t<next)next=t;}
+        }
+        AudioManager am=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);
+        int stream=tv(c)?AudioManager.STREAM_MUSIC:AudioManager.STREAM_ALARM;
+        v.put("volume",am.getStreamVolume(stream));v.put("max",am.getStreamMaxVolume(stream));v.put("tv",tv(c));
+        v.put("count",n);v.put("next",next);v.put("last",p.getString("last",""));v.put("lastTime",p.getLong("lastTime",0));call.resolve(v);
     }
     @PluginMethod public void allow(PluginCall call){
         if(Build.VERSION.SDK_INT>=33&&getPermissionState("notifyDuty")!=PermissionState.GRANTED){
@@ -62,9 +82,34 @@ public class Duty extends Plugin {
     }
     static File file(Context c,int i){return new File(c.getNoBackupFilesDir(),"duty-"+i+".wav");}
     static void arm(Context c,int i,long at){
-        if(at<=System.currentTimeMillis()||!exact(c))return;
+        if(!exact(c))throw new SecurityException("exact");
+        Context app=c.getApplicationContext();
+        long delay=at-System.currentTimeMillis();
+        if(delay < -30000)return;
         PendingIntent show=PendingIntent.getActivity(c,5100,new Intent(c,MainActivity.class),FLAGS);
-        manager(c).setAlarmClock(new AlarmManager.AlarmClockInfo(at,show),intent(c,i,at));
+        PendingIntent op=intent(c,i,at);
+        try{manager(c).setAlarmClock(new AlarmManager.AlarmClockInfo(at,show),op);}
+        catch(RuntimeException e){
+            if(Build.VERSION.SDK_INT>=23)manager(c).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,op);
+            else manager(c).setExact(AlarmManager.RTC_WAKEUP,at,op);
+        }
+        // Independent in-process delivery while the app stays open on a TV.
+        timer.postAtTime(()->deliver(app,i,at),timerGroup,SystemClock.uptimeMillis()+Math.max(0,delay)+1200);
+    }
+    static synchronized void deliver(Context c,int i,long at){
+        SharedPreferences p=prefs(c);
+        int base=p.getInt("base",0);
+        if(i<base||i>=base+p.getInt("count",0)||at!=p.getLong("t"+i,0)||at==p.getLong("fired",-1))return;
+        if(at>System.currentTimeMillis()+1000)return;
+        p.edit().putLong("fired",at).apply();
+        state(c,"Получен сигнал");
+        Intent service=new Intent(c,Ring.class).putExtra("index",i);
+        try{
+            if(Build.VERSION.SDK_INT>=26)c.startForegroundService(service);else c.startService(service);
+        }catch(RuntimeException e){
+            state(c,"Android запретил запуск службы");
+            p.edit().remove("fired").apply();
+        }
     }
     // Each distinct audio fragment crosses the WebView bridge once per schedule.
     static void render(File out, String[] keys, HashMap<String,byte[]> clips) throws IOException {
@@ -101,7 +146,7 @@ public class Duty extends Plugin {
                 clips.put("_",new byte[44+9000]);
                 if(list.length()>0&&(!exact(c)||!notifications(c)))throw new IOException();
                 int base=p.getInt("base",0)==0?100:0;
-                SharedPreferences.Editor ed=p.edit().clear().putInt("base",base).putInt("count",list.length());
+                SharedPreferences.Editor ed=p.edit().putInt("base",base).putInt("count",list.length());
                 for(int i=0;i<list.length();i++){
                     JSONObject item=list.getJSONObject(i);
                     long at=item.getLong("at");
@@ -118,10 +163,11 @@ public class Duty extends Plugin {
                 }
                 int previous=p.getInt("base",0);
                 if(!ed.commit())throw new IOException();
+                timer.removeCallbacksAndMessages(timerGroup);
                 for(int i=previous;i<previous+old;i++){manager(c).cancel(intent(c,i,0));file(c,i).delete();}
                 for(int i=base;i<base+list.length();i++)arm(c,i,p.getLong("t"+i,0));
-                call.resolve();
-            }catch(Exception e){call.reject("Будильники не обновлены. Проверьте разрешения.");}
+                status(call);
+            }catch(Exception e){state(c,"Ошибка постановки · "+e.getClass().getSimpleName());call.reject("Будильники не обновлены. Проверьте разрешения.");}
         });
     }
     @PluginMethod public void stop(PluginCall c){getContext().stopService(new Intent(getContext(),Ring.class));c.resolve();}
@@ -130,14 +176,15 @@ public class Duty extends Plugin {
             SharedPreferences p=prefs(c);
             if(!"ru.skipp.app.DUTY".equals(in.getAction())){
                 int b=p.getInt("base",0);
-                for(int i=b;i<b+p.getInt("count",0);i++)arm(c,i,p.getLong("t"+i,0));
+                if(!exact(c))return;
+                timer.removeCallbacksAndMessages(timerGroup);
+                for(int i=b;i<b+p.getInt("count",0);i++){
+                    long t=p.getLong("t"+i,0);
+                    if(t>System.currentTimeMillis())try{arm(c,i,t);}catch(RuntimeException e){state(c,"Сбой после перезагрузки");}
+                }
                 return;
             }
-            int i=in.getIntExtra("index",-1);
-            if(i<0||in.getLongExtra("time",-1)!=p.getLong("t"+i,0))return;
-            Intent service=new Intent(c,Ring.class).putExtra("index",i);
-            try{if(Build.VERSION.SDK_INT>=26)c.startForegroundService(service);else c.startService(service);}
-            catch(IllegalStateException|SecurityException e){android.util.Log.w("Duty","Alarm service unavailable",e);}
+            deliver(c,in.getIntExtra("index",-1),in.getLongExtra("time",-1));
         }
     }
     public static class Ring extends Service {
@@ -163,21 +210,49 @@ public class Duty extends Plugin {
             handler.removeCallbacksAndMessages(null);
             handler.postDelayed(()->stopSelf(),wake?120000:30000);
             if(player!=null)player.release();
-            player=new MediaPlayer();
-            try{
-                player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                player.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
-                File f=file(this,i);
-                if(f.exists())player.setDataSource(f.getAbsolutePath());else player.setDataSource(this,Settings.System.DEFAULT_ALARM_ALERT_URI);
-                player.setLooping(wake);player.setOnCompletionListener(mp->stopSelf());
-                player.setOnErrorListener((mp,a,z)->{stopSelf();return true;});
-                player.setOnPreparedListener(MediaPlayer::start);player.prepareAsync();
-            }catch(Exception e){stopSelf();}
+            if(tone!=null){tone.release();tone=null;}
+            play(file(this,i),wake,false);
             return START_NOT_STICKY;
+        }
+        ToneGenerator tone;
+        void backup(){
+            if(player!=null){player.release();player=null;}
+            try{
+                if(tone!=null)tone.release();
+                tone=new ToneGenerator(tv(this)?AudioManager.STREAM_MUSIC:AudioManager.STREAM_ALARM,95);
+                state(this,"Резервный звуковой сигнал");
+                beep();
+            }catch(Exception e){state(this,"Ошибка вывода звука");stopSelf();}
+        }
+        void beep(){
+            if(tone!=null){tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,850);handler.postDelayed(this::beep,1400);}
+        }
+        void play(File f,boolean loop,boolean fallback){
+            MediaPlayer mp=player=new MediaPlayer();
+            try{
+                mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(tv(this)?AudioAttributes.USAGE_MEDIA:AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                mp.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
+                if(fallback||!f.isFile()){
+                    Uri uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                    if(uri==null)uri=Settings.System.DEFAULT_NOTIFICATION_URI;
+                    mp.setDataSource(this,uri);
+                }else try(FileInputStream in=new FileInputStream(f)){mp.setDataSource(in.getFD());}
+                mp.setLooping(loop);
+                mp.setOnCompletionListener(x->{if(x==player)stopSelf();});
+                mp.setOnErrorListener((x,a,z)->{if(x==player)backup();return true;});
+                mp.setOnPreparedListener(x->{
+                    if(x!=player)return;
+                    try{x.start();state(this,f.isFile()?"Доклад запущен":"Звучит будильник");}
+                    catch(RuntimeException e){backup();}
+                });
+                mp.prepareAsync();
+                handler.postDelayed(()->{if(player==mp)try{if(!mp.isPlaying())backup();}catch(RuntimeException e){backup();}},5000);
+            }catch(Exception e){backup();}
         }
         @Override public void onDestroy(){
             handler.removeCallbacksAndMessages(null);
             if(player!=null)player.release();
+            if(tone!=null){tone.release();tone=null;}
             stopForeground(true);super.onDestroy();
         }
     }

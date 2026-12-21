@@ -36,7 +36,20 @@ if(parseAlarm51('разбуди в 25:45',now51)||command495('отбой рак�
 if(date51(new Date(2026,11,31)).join()!=='today,30,d1,m12'||num51(221,true).join()!=='200,20,f1')throw Error('voice numbers');
 const peer=clone(D);peer.tasks=[{id:'B',title:'ТВ',status:firstT(),updatedAt:Date.now()}];
 if(merge51(D,peer,'today').tasks.length!==2||merge51(D,peer,'full').tasks[0].id!=='B'||D.tasks[0].id!=='A')throw Error('transfer');
-console.log('Voice commands and transfer passed');
+for(const [phrase,kind] of [['Сержант, когда подъём?','wakeTime'],['Останови будильник','stopAlarm'],['Что ты умеешь?','help'],['Доброе утро','morning']]){
+  if(command495(phrase).type!==kind)throw Error(phrase);
+}
+D.routine=[{at:Date.now()+60000,wake:true,disabled:true},{at:Date.now()+120000,wake:true}];
+if(nextWake511()!==D.routine[1])throw Error('next wake');
+if(parseAlarm51('разбуди в шесть утра',now51).at!==+now51+750*60000)throw Error('morning');
+sound500.clips={ready1:'ok'};
+let prior='';
+for(let round=0;round<10;round++){
+  const group=Array.from({length:7},greeting511);
+  if(new Set(group).size!==7||prior===group[0])throw Error('greeting order');
+  prior=group[6];
+}
+console.log('Voice commands, greeting rotation and transfer passed');
 })();`,ctx);
 vm.runInNewContext(source+`
 for(const [cmd,result,id] of [
