@@ -28,3 +28,16 @@ if(answer500('Открой календарь','')!=='calendar')throw Error('voi
 run495('Заверши задачу купить бумагу');if(!isDone(capture)||isDone(D.tasks[0]))throw Error('premature completion');
 console.log('Voice commands passed');
 })();`,ctx);
+vm.runInNewContext(source+`
+for(const [cmd,result,id] of [
+ ['Зачитай сводку','В работе 1. На сегодня 0.','one'],
+ ['Зачитай сводку','В работе 10.','understood'],
+ ['Что на сегодня?','На сегодня задач: 2.','two'],
+ ['Что на завтра?','На завтра задач: 5.','five'],
+ ['Что на завтра?','На завтра задач: 50.','understood'],
+ ['Открой аналитику','','affirm'],['Открой доски','','affirm'],
+ ['Удали задачу тест','Подтвердите удаление задачи.','delete_confirm'],
+ ['Открой задачу тест','Такой задачи нет.','repeat']
+])if(answer500(cmd,result)!==id)throw Error(cmd+' '+result);
+})();`,ctx);
+if(/TextToSpeech|greeting495|[.]speak[(]|speechSynthesis/.test(source+fs.readFileSync("native/Sergeant.java","utf8")))throw Error("Synthetic fallback");

@@ -1,4 +1,4 @@
-/* СКиП v5.0.0 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v5.0.1 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -106,7 +106,7 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='5.0.0';
+const SKIPP_VERSION='5.0.1';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
@@ -3945,7 +3945,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=500').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=501').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -4327,12 +4327,11 @@ const load500=NATIVE?storage500().then(async raw=>{if(raw)sound500.clips=await d
 function hush500(){
   sound500.epoch++;
   sound500.player?.stop();
-  NP('Sergeant')?.quiet().catch(()=>{});
 }
 function allowed500(){
   return NATIVE&&sound500.enabled&&sound500.level>0&&!document.hidden&&!guarded493()&&!SEC.decoy;
 }
-async function play500(id,text='',manual=false){
+async function play500(id,manual=false){
   if(!allowed500()||(voice495&&!manual))return;
   hush500();
   const token=sound500.epoch;
@@ -4354,10 +4353,7 @@ async function play500(id,text='',manual=false){
     });
     if(played||token!==sound500.epoch)return;
   }
-  if(text&&allowed500()){
-    try{await NP('Sergeant').speak({text,level:sound500.level});}
-    catch(_){if(id==='listen'&&token===sound500.epoch&&allowed500())throw Error('no greeting');}
-  }
+  if(clip&&token===sound500.epoch&&allowed500())toast('Не удалось воспроизвести запись Сержанта');
 }
 function cue500(id){
   if(sound500.clips&&!voice495&&!sound500.player)play500(id).catch(()=>{});
@@ -4380,24 +4376,24 @@ function preview500(){
 function settings500(){
   if(guarded493()||SEC.decoy)return;
   const sh=openSheet(head('Сержант · голос')+'<div class="sh-b"><div class="rank495">'+badge495+'<strong id="status500"></strong></div>'+
-    '<p class="hint">Файл Sergeant_5.json устанавливается один раз. Для произвольного текста используется голос Android. Громкость зависит и от уровня мультимедиа устройства.</p>'+
+    '<p class="hint">Файл Sergeant_5.json устанавливается один раз. Звучат только записи Сержанта. Подробности и названия задач показаны на экране. Громкость зависит и от уровня мультимедиа устройства.</p>'+
     '<div class="btn-row"><button class="btn" id="toggle500"></button><button class="btn" id="try500">Проверить</button></div>'+
     '<p>Громкость речи · <b id="level500"></b></p><div class="btn-row"><button class="btn" id="less500">− 10</button><button class="btn" id="more500">+ 10</button></div>'+
     '<p class="hint">Напоминания озвучиваются при включённом звуке уведомлений в открытом приложении.</p>'+
     '<div class="btn-row"><button class="btn primary" id="pick500">Загрузить голос</button><button class="btn" id="erase500">Убрать голос</button></div></div>',{small:true,onClose:hush500});
   const get=id=>$('#'+id+'500',sh),s=sound500;
   function refresh(){
-    get('status').textContent=s.clips?'Голос № 2 · 26 реплик':'Системный голос';
+    get('status').textContent=s.clips?'Голос № 2 · 26 реплик':'Без голоса · загрузите пакет';
     get('toggle').textContent='Озвучка · '+(s.enabled?'вкл':'выкл');
     get('level').textContent=s.level+'%';
-    get('try').textContent=s.clips?'Все 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level;
+    get('try').textContent=s.clips?'Все 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
   }
   refresh();load500.then(refresh);
   get('toggle').onclick=()=>{s.enabled=!s.enabled;put493('voice',s.enabled?'on':'off');hush500();refresh();};
   for(const [k,d] of [['less',-10],['more',10]])get(k).onclick=()=>{
     s.level=Math.min(100,Math.max(0,s.level+d));put493('voiceVolume',String(s.level));hush500();refresh();
   };
-  get('try').onclick=()=>s.clips?preview500():play500('understood','Вас понял, командир.');
+  get('try').onclick=preview500;
   get('pick').onclick=async()=>{
     try{
       const data=await NP('TvTools').read();
@@ -4430,9 +4426,23 @@ async function send500(s,b){
 function answer500(text,answer){
   const c=command495(text);
   if(answer==='Подтвердите удаление задачи.')return 'delete_confirm';
-  if(c.type==='tab'&&c.tab==='cal')return 'calendar';
   if(answer==='Уточните дату.')return 'date_request';
-  return '';
+  if(/^(Несколько совпадений|Такой задачи нет|Команду не распознал|Проверьте статусы)/.test(answer))return 'repeat';
+  if(c.type==='tab'&&c.tab==='cal')return 'calendar';
+  // Count only the result header, never numbers inside task names.
+  if(c.type==='day'){
+    if(/^На сегодня задач: 2\./.test(answer))return 'two';
+    if(/^На завтра задач: 5\./.test(answer))return 'five';
+  }
+  if(c.type==='brief'&&/^В работе 1\./.test(answer))return 'one';
+  if(['tab','alerts','settings','find','overdue'].includes(c.type))return 'affirm';
+  return c.type==='unknown'?'repeat':'understood';
+}
+function result501(text,answer){
+  if(['brief','day'].includes(command495(text).type)){
+    const sheet=openSheet(head('Сержант · ответ')+'<div class="sh-b"><p style="white-space:pre-wrap;overflow-wrap:anywhere"></p><button class="btn primary" data-close>Готово</button></div>',{small:true});
+    $('p',sheet).textContent=answer;
+  }else toast(answer);
 }
 
 let remote495=null,voice495=null,phone495=false;
@@ -4520,13 +4530,11 @@ function run495(value){
   return 'Команду не распознал. Скажите «Открой календарь» или «Зачитай сводку».';
 }
 function stop495(){
-  const v=voice495;voice495=null;
-  if(v?.audio){v.audio.pause();v.audio.src='';}
+  voice495=null;
   hush500();
 }
 function assistant495(destination=null){
   if(guarded493()||SEC.decoy||voice495)return;
-  const plugin=NP('Sergeant');
   const v=voice495={};
   const sh=openSheet(head(destination?'Сержант · телевизор':'Сержант · это устройство')+
     '<div class="sh-b"><div class="rank495">'+badge495+'<strong id="say495">Сержант слушает</strong></div>'+
@@ -4539,7 +4547,7 @@ function assistant495(destination=null){
   async function execute(){
     if(!alive()||!field.value.trim()||v.running)return;
     const text=field.value.trim().slice(0,500);v.running=true;run.disabled=again.disabled=true;
-    if(command495(text).type==='unknown'){play500('repeat','Повторите команду.',true);label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
+    if(command495(text).type==='unknown'){play500('repeat',true);label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
     let answer,onTV=false;
     if(destination){
       try{
@@ -4551,28 +4559,22 @@ function assistant495(destination=null){
     }
     closeSheet();
     if(!destination)answer=run495(text);
-    toast(answer);if(!onTV)play500(answer500(text,answer),answer);
+    result501(text,answer);if(!onTV)play500(answer500(text,answer));
   }
   async function listen(){
     if(!alive()||v.running)return;
     run.disabled=again.disabled=true;label.textContent='Сержант слушает';
-    try{await play500('listen','Сержант слушает',true);}
-    catch(_){
-      if(!alive())return;
-      try{
-        v.audio=new Audio('greeting495.wav');v.audio.volume=sound500.level/100;
-        await new Promise((ok,fail)=>{v.audio.onended=ok;v.audio.onerror=fail;v.audio.play().catch(fail);});
-      }catch(_){}
-    }
+    await play500('listen',true);
     if(!alive())return;
+    if(!sound500.clips&&!v.warned){v.warned=true;label.parentElement.insertAdjacentHTML('afterend','<p class="hint">Для озвучки загрузите Sergeant_5.json в настройках Сержанта.</p>');}
     label.textContent='Говорите…';
     try{
       const r=await NP('TvTools').dictate();
       if(!sh.isConnected)return;
       field.value=r.text||'';
       if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
-      if(alive()&&field.value)await execute();
-    }catch(_){label.textContent='Нет результата. Повторите или введите команду.';}
+      if(alive()&&field.value)await execute();else if(alive()){label.textContent='Повторите или введите команду.';play500('repeat',true);}
+    }catch(_){if(alive())play500('repeat',true);label.textContent='Нет результата. Повторите или введите команду.';}
     finally{if(!v.running)run.disabled=again.disabled=false;}
   }
   again.onclick=listen;run.onclick=execute;listen();

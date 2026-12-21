@@ -10,7 +10,6 @@ fs.writeFileSync(manifest,fs.readFileSync(manifest,'utf8').replace('</manifest>'
 <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 <uses-permission android:name="android.permission.CAMERA"/>
 <queries>
-<intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
 <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
 <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>
 <intent><action android:name="android.intent.action.OPEN_DOCUMENT"/><data android:mimeType="*/*"/></intent>

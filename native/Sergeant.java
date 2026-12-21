@@ -4,10 +4,6 @@ import android.app.Activity;
 import android.app.UiModeManager;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
-import android.os.Handler;
-import android.os.Looper;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -21,12 +17,7 @@ import java.net.*;
 @CapacitorPlugin(name="Sergeant")
 public class Sergeant extends Plugin {
     private final ExecutorService io=Executors.newFixedThreadPool(2);
-    private final Handler ui=new Handler(Looper.getMainLooper());
     private volatile String endpoint;
-    private TextToSpeech tts;
-    private PluginCall speaking;
-    private boolean ready;
-    private String utterance;
     @PluginMethod public void device(PluginCall c){
         UiModeManager m=(UiModeManager)getContext().getSystemService("uimode");
         boolean tv=!getContext().getPackageManager().hasSystemFeature("android.hardware.camera.any")||
@@ -93,39 +84,5 @@ public class Sergeant extends Plugin {
             }catch(Exception e){c.reject("Телевизор не отвечает");}
         });
     }
-    private void finish(String id,boolean ok){
-        if(speaking==null||!Objects.equals(id,utterance))return;
-        PluginCall old=speaking;speaking=null;
-        if(ok)old.resolve();else old.reject("Русский голос недоступен");
-    }
-    private void say(){
-        if(speaking==null||!ready)return;
-        String id=utterance;
-        android.os.Bundle opts=new android.os.Bundle();
-        opts.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.max(0,Math.min(100,speaking.getInt("level",85)))/100f);
-        if(tts.speak(speaking.getString("text",""),TextToSpeech.QUEUE_FLUSH,opts,id)==TextToSpeech.ERROR)finish(id,false);
-    }
-    @PluginMethod public void speak(PluginCall c){
-        ui.post(()->{
-            if(speaking!=null){finish(utterance,false);if(tts!=null)tts.stop();}
-            speaking=c;String id=utterance=UUID.randomUUID().toString();
-            ui.postDelayed(()->{if(speaking==c){if(tts!=null)tts.stop();finish(id,false);}},20000);
-            if(ready){say();return;}
-            if(tts!=null)return;
-            tts=new TextToSpeech(getContext(),status->ui.post(()->{
-                if(tts==null)return;
-                if(status!=TextToSpeech.SUCCESS||tts.setLanguage(new Locale("ru","RU"))<0){
-                    finish(utterance,false);tts.shutdown();tts=null;return;
-                }
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-                    public void onStart(String s){}
-                    public void onDone(String s){ui.post(()->finish(s,true));}
-                    public void onError(String s){ui.post(()->finish(s,false));}
-                });
-                ready=true;say();
-            }));
-        });
-    }
-    @PluginMethod public void quiet(PluginCall c){ui.post(()->{finish(utterance,false);if(tts!=null)tts.stop();c.resolve();});}
-    @Override protected void handleOnDestroy(){io.shutdownNow();if(tts!=null)tts.shutdown();tts=null;super.handleOnDestroy();}
+    @Override protected void handleOnDestroy(){io.shutdownNow();super.handleOnDestroy();}
 }
