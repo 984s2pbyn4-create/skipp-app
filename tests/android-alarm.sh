@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # GitHub-hosted runner only. The signed artifact has already been published.
 set -eu
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+if ! command -v sdkmanager >/dev/null; then export PATH="$(dirname "$(find "$ANDROID_HOME" -type f -name sdkmanager | sort -V | tail -1)"):$PATH"; fi
 image='system-images;android-30;google_apis;x86_64'
 sdkmanager "emulator" "$image" >/dev/null
 echo no | avdmanager create avd --force -n duty_test -k "$image" >/dev/null
-if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
 "$ANDROID_HOME/emulator/emulator" -avd duty_test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 -memory 2048 > /tmp/avd.log 2>&1 &
 emu=$!
 trap 'kill "$emu" || true' EXIT
