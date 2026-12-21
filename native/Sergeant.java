@@ -101,7 +101,9 @@ public class Sergeant extends Plugin {
     private void say(){
         if(speaking==null||!ready)return;
         String id=utterance;
-        if(tts.speak(speaking.getString("text",""),TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR)finish(id,false);
+        android.os.Bundle opts=new android.os.Bundle();
+        opts.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.max(0,Math.min(100,speaking.getInt("level",85)))/100f);
+        if(tts.speak(speaking.getString("text",""),TextToSpeech.QUEUE_FLUSH,opts,id)==TextToSpeech.ERROR)finish(id,false);
     }
     @PluginMethod public void speak(PluginCall c){
         ui.post(()->{

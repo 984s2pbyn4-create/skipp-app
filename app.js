@@ -1,4 +1,4 @@
-/* СКиП v4.9.5 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v5.0.0 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -106,7 +106,7 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='4.9.5';
+const SKIPP_VERSION='5.0.0';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
@@ -1937,8 +1937,11 @@ function openTaskForm(t, defaults){
   });
   bindFoot(sh, {soft:true,
     onSave:async () => { const f=readForm();if(!f)return false;const was=!t;
+      const previous=t&&D.tasks.find(x=>x.id===t.id);
+      const clip=previous&&!isDone(previous)&&isDone(f)?'done':previous&&previous.due!==f.due&&f.due?'rescheduled':was&&!f.assignees.length?'created':'saved';
       if(!persist(f))return false;
       if(!(await LAST_COMMIT_RESULT))return false;
+      cue500(clip);
       toast(was ? (f.assignees.length ? 'Указание добавлено' : 'Задача добавлена') : 'Сохранено');return true; },
     onDelete:() => commit(() => { const x = D.tasks.find(y => y.id === t.id); if (x) toTrash('task', x); })});
   if (isNew && !defaults.noFocus) setTimeout(() => { if (defaults.forOrder) q.focus(); else $('#f-title', sh).focus(); }, 80);
@@ -2552,6 +2555,11 @@ function settingsGroupHtml(g){
 function openSettings(group){
   if (!group) {
     const root = openSheet(head('Настройки') + '<div class="menu set-menu">' + SET_GROUPS.map(g => '<button type="button" data-g="'+g[0]+'">'+ic(g[2], 22)+'<span class="sm-t"><b>'+g[1]+'</b><small>'+esc(g[3]())+'</small></span><span class="ck">'+ic('chevR', 18)+'</span></button>').join('') + '</div>', {small:true});
+    if(NATIVE&&!SEC.decoy){
+      const voice=document.createElement('button');voice.type='button';
+      voice.innerHTML=badge495+'<span class="sm-t"><b>Сержант</b><small>Голос, громкость и проверка озвучки</small></span>';
+      voice.onclick=settings500;$('.set-menu',root).prepend(voice);
+    }
     root.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) openSettings(b.dataset.g); });
     return;
   }
@@ -3672,7 +3680,7 @@ function statusMenu(id, ai){
   const list = a ? aSt() : tSt();
   menu(a ? a.name : (hasAsg(t) ? 'Мой статус' : 'Статус задачи'), list.map(s => ({v:s.id, label:s.name, color:s.color, on:s.id === cur})), v => {
     if (v === cur) return;
-    commit(() => { const x = D.tasks.find(y => y.id === id); if (!x) return; if (a) { x.assignees[ai].status = v; x.updatedAt = Date.now(); } else setOverall(x, v); });
+    if(commit(() => { const x = D.tasks.find(y => y.id === id); if (!x) return; if (a) { x.assignees[ai].status = v; x.updatedAt = Date.now(); } else setOverall(x, v); }))LAST_COMMIT_RESULT.then(ok=>{if(ok)cue500(!a&&tDone(v)?'done':'saved');});
   }, t.title);
 }
 async function quickAdd(){
@@ -3681,7 +3689,7 @@ async function quickAdd(){
   if(!commit(() => D.tasks.push({id:uid(), title:v, note:'', assignees:[], due:'', priority:'mid', status:firstT(), repeat:'none', repeatDays:null, remind:null, checklist:[], sentMeta:null, createdAt:Date.now(), updatedAt:Date.now(), order:Date.now(), completedAt:null, archived:false, spawned:false})))return;
   if(!(await LAST_COMMIT_RESULT)){const input=$('#quick');if(input&&!input.value)input.value=v;return;}
   const n = $('#quick'); if (n) n.focus();
-  toast('Задача добавлена');
+  toast('Задача добавлена');if(typeof cue500==='function')cue500('created');
 }
 async function handle(a, el){
   const id = el.dataset.id;
@@ -3812,7 +3820,7 @@ $('#fab-v').addEventListener('click', openVoice);
 $('#fab').addEventListener('click', () => { if (U.tab === 'orders') openTaskForm(null, {forOrder:true}); else if (U.tab === 'cal') openTaskForm(null, {task:{due:U.sel}}); else openTaskForm(null); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    end493();$('#pop493')?.remove();
+    hush500();end493();$('#pop493')?.remove();
     SEC.hiddenAt = Date.now();
     if (pinSet() && !SEC.locked) { document.body.classList.add('privacy'); if (autolockMin() === 0) lockNow(); }
     return;
@@ -3937,7 +3945,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=495').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=500').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -4082,7 +4090,11 @@ function tick493(){
   }
   popup.textContent='Напоминание · '+fresh[0].t.title.slice(0,85)+(active.length>1?'  ·  ещё '+(active.length-1):'');
   clearTimeout(alertTimer493);alertTimer493=setTimeout(()=>popup.remove(),11000);
-  chime493();
+  if(sound493&&sound500.clips&&allowed500()&&!voice495&&!sound500.player){
+    const t=fresh[0].t;
+    const meeting=/совещани/i.test(t.title)&&t.due&&t.dueTime&&Math.round((Date.parse(t.due+'T'+t.dueTime)-Date.now())/60000)===10;
+    cue500(meeting?'meeting':isOverdue(t)?'overdue':'alert');
+  }else if(!voice495)chime493();
 }
 function center493(){
   if(guarded493())return;
@@ -4142,14 +4154,14 @@ function upload494(s,m){
   if(!m||typeof m!=='object')return 'invalid';
   if(!/^[a-f0-9]{32}$/.test(m.id)||!Number.isInteger(m.i)||!Number.isInteger(m.total)||m.total<1||m.total>171||
     typeof m.data!=='string'||m.data.length>131072)return 'invalid';
-  if(!m.i)s.upload={id:m.id,total:m.total,parts:[],bytes:0};
+  if(!m.i)s.upload={id:m.id,total:m.total,parts:[],bytes:0,voice:m.voice500===true};
   const u=s.upload;
   if(u?.id!==m.id||u.total!==m.total||u.parts.length!==m.i)return 'invalid';
   const bytes=b64d(m.data);u.bytes+=bytes.length;
   if(u.bytes>16777216)return 'invalid';
   u.parts.push(bytes);
   if(u.parts.length===m.total){
-    s.received=new Blob(u.parts);s.upload=null;
+    s.receivedVoice=u.voice;s.received=new Blob(u.parts);s.upload=null;
     const b=$('#wifi493');if(b)b.textContent='Принять файл';
     toast('Файл с телефона получен. Нажмите «Принять файл»');
   }
@@ -4168,10 +4180,14 @@ async function respond493(s,msg){
   if(typeof msg.voice==='string'){
     if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value||msg.voice.length>500)return {...reply,error:'busy'};
     reply.answer=run495(msg.voice);
+    if(sound500.clips&&allowed500()){
+      const id=answer500(msg.voice,reply.answer);
+      if(id&&!voice495&&!sound500.player){cue500(id);reply.onTV=true;}
+    }
     s.done.set(msg.rid,reply);return reply;
   }
   if(msg.chunk){
-    reply.error=upload494(s,msg.chunk);s.done.set(msg.rid,reply);return reply;
+    reply.voice500=true;reply.error=upload494(s,msg.chunk);s.done.set(msg.rid,reply);return reply;
   }
   if(msg.move){
     if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value)return {...reply,error:'busy'};
@@ -4235,6 +4251,15 @@ function connect493(){
   if(guarded493()||SEC.decoy)return;
   if(lan493?.received){
     const file=lan493.received;
+    if(lan493.receivedVoice){
+      const session=lan493;
+      confirmDlg('Установить на этом устройстве голос Сержанта с телефона? Задачи останутся без изменений.','Установить голос').then(async yes=>{
+        if(session!==lan493||session.received!==file)return;
+        session.received=null;session.receivedVoice=false;render();
+        if(yes)await install500(await file.text());
+      });
+      return;
+    }
     const sh=openSheet(head('Файл с телефона')+'<div class="sh-b"><p>При добавлении задач архив и дубли по ID пропускаются. Полная замена требует дополнительного подтверждения и завершит обмен.</p><button class="btn primary" id="merge494">Добавить задачи и указания</button><button class="btn" id="full494">Восстановить всю базу</button><button class="btn" id="drop494">Отклонить файл</button></div>');
     for(const action of ['merge','full','drop'])$('#'+action+'494',sh).onclick=()=>{
       if(!lan493){closeSheet();return;}
@@ -4276,6 +4301,140 @@ function connect493(){
 }
 
 // Голосовое управление. Команда всегда направлена на явно выбранное устройство.
+// Device-only voice pack. Never serialize it in a task backup.
+const hash500='4aa8cad187d13dbca0296f98400bc3b65e206f8bd25577d1ad2a9f264efc82e4';
+const sound500={enabled:pref493('voice','on')==='on',level:Math.max(0,Math.min(100,Number(pref493('voiceVolume','85')))),clips:null,player:null,epoch:0};
+async function decode500(raw){
+  if(typeof raw!=='string'||raw.length!==2751357)throw Error('size');
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)));
+  if(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')!==hash500)throw Error('pack');
+  return JSON.parse(raw).clips;
+}
+function storage500(value){
+  return new Promise((ok,no)=>{
+    const req=indexedDB.open('skipp-sergeant-500',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('voice');
+    req.onerror=()=>no(req.error);
+    req.onsuccess=()=>{
+      const db=req.result,tx=db.transaction('voice',value===undefined?'readonly':'readwrite'),st=tx.objectStore('voice');
+      const op=value===undefined?st.get(1):value===null?st.delete(1):st.put(value,1);
+      tx.oncomplete=()=>{db.close();ok(op.result);};
+      tx.onabort=()=>{db.close();no(tx.error);};
+    };
+  });
+}
+const load500=NATIVE?storage500().then(async raw=>{if(raw)sound500.clips=await decode500(raw);}).catch(()=>{}):Promise.resolve();
+function hush500(){
+  sound500.epoch++;
+  sound500.player?.stop();
+  NP('Sergeant')?.quiet().catch(()=>{});
+}
+function allowed500(){
+  return NATIVE&&sound500.enabled&&sound500.level>0&&!document.hidden&&!guarded493()&&!SEC.decoy;
+}
+async function play500(id,text='',manual=false){
+  if(!allowed500()||(voice495&&!manual))return;
+  hush500();
+  const token=sound500.epoch;
+  await load500;
+  if(!allowed500()||token!==sound500.epoch)return;
+  const clip=sound500.clips?.[id];
+  if(clip){
+    const played=await new Promise(resolve=>{
+      const a=new Audio(),timer=setTimeout(()=>end(false),8000);
+      const end=ok=>{
+        clearTimeout(timer);a.onended=a.onerror=null;a.pause();a.removeAttribute('src');
+        if(sound500.player?.audio===a)sound500.player=null;
+        resolve(ok);
+      };
+      sound500.player={audio:a,stop:()=>end(false)};
+      a.volume=sound500.level/100;a.onended=()=>end(true);a.onerror=()=>end(false);
+      a.src='data:audio/wav;base64,'+clip;
+      a.play().catch(()=>end(false));
+    });
+    if(played||token!==sound500.epoch)return;
+  }
+  if(text&&allowed500()){
+    try{await NP('Sergeant').speak({text,level:sound500.level});}
+    catch(_){if(id==='listen'&&token===sound500.epoch&&allowed500())throw Error('no greeting');}
+  }
+}
+function cue500(id){
+  if(sound500.clips&&!voice495&&!sound500.player)play500(id).catch(()=>{});
+}
+async function install500(raw){
+  await load500;
+  try{
+    const clips=await decode500(raw);
+    if(guarded493()||SEC.decoy)return;
+    await storage500(raw);sound500.clips=clips;
+    toast('Голос установлен · 26 реплик');
+    await play500('listen');
+  }catch(_){toast('Проверьте файл Sergeant_5.json и свободное место');}
+}
+function preview500(){
+  const lines=[["listen", "Сержант слушает."], ["affirm", "Так точно!"], ["understood", "Вас понял, командир."], ["created", "Задача создана."], ["saved", "Изменения сохранены."], ["rescheduled", "Срок перенесён."], ["done", "Задача выполнена."], ["cancelled", "Действие отменено."], ["repeat", "Повторите команду."], ["date_request", "Уточните дату."], ["time_request", "На какое время?"], ["delete_confirm", "Подтвердите удаление задачи."], ["read_list", "Озвучить список?"], ["calendar", "Открываю календарь."], ["tv_connected", "Телевизор подключён."], ["tv_show", "Вывожу список на экран."], ["sync", "Данные обновлены."], ["alert", "Внимание, командир!"], ["one", "Осталась одна задача."], ["two", "На сегодня две задачи."], ["five", "На завтра пять задач."], ["overdue", "Срок исполнения истёк."], ["date", "Сегодня понедельник, двадцать первое декабря."], ["clock", "Сейчас девять часов тридцать пять минут."], ["meeting", "Через десять минут начнётся совещание."], ["evening", "Командир, все задачи на сегодня выполнены."]];
+  const sheet=openSheet(head('Проверка · 26 реплик')+'<div class="sh-b"><p class="hint">Числа, дата и время — примеры произношения.</p><div class="menu">'+lines.map(([id,text],i)=>'<button type="button" data-clip="'+id+'">'+(i+1)+'. '+esc(text)+'</button>').join('')+'</div></div>',{onClose:hush500});
+  for(const btn of $$('[data-clip]',sheet))btn.onclick=()=>play500(btn.dataset.clip);
+}
+function settings500(){
+  if(guarded493()||SEC.decoy)return;
+  const sh=openSheet(head('Сержант · голос')+'<div class="sh-b"><div class="rank495">'+badge495+'<strong id="status500"></strong></div>'+
+    '<p class="hint">Файл Sergeant_5.json устанавливается один раз. Для произвольного текста используется голос Android. Громкость зависит и от уровня мультимедиа устройства.</p>'+
+    '<div class="btn-row"><button class="btn" id="toggle500"></button><button class="btn" id="try500">Проверить</button></div>'+
+    '<p>Громкость речи · <b id="level500"></b></p><div class="btn-row"><button class="btn" id="less500">− 10</button><button class="btn" id="more500">+ 10</button></div>'+
+    '<p class="hint">Напоминания озвучиваются при включённом звуке уведомлений в открытом приложении.</p>'+
+    '<div class="btn-row"><button class="btn primary" id="pick500">Загрузить голос</button><button class="btn" id="erase500">Убрать голос</button></div></div>',{small:true,onClose:hush500});
+  const get=id=>$('#'+id+'500',sh),s=sound500;
+  function refresh(){
+    get('status').textContent=s.clips?'Голос № 2 · 26 реплик':'Системный голос';
+    get('toggle').textContent='Озвучка · '+(s.enabled?'вкл':'выкл');
+    get('level').textContent=s.level+'%';
+    get('try').textContent=s.clips?'Все 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level;
+  }
+  refresh();load500.then(refresh);
+  get('toggle').onclick=()=>{s.enabled=!s.enabled;put493('voice',s.enabled?'on':'off');hush500();refresh();};
+  for(const [k,d] of [['less',-10],['more',10]])get(k).onclick=()=>{
+    s.level=Math.min(100,Math.max(0,s.level+d));put493('voiceVolume',String(s.level));hush500();refresh();
+  };
+  get('try').onclick=()=>s.clips?preview500():play500('understood','Вас понял, командир.');
+  get('pick').onclick=async()=>{
+    try{
+      const data=await NP('TvTools').read();
+      if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
+      if(sh.isConnected&&!guarded493())await install500(data.text);
+      refresh();
+    }catch(e){if(e.code!=='CANCEL')toast('Выберите Sergeant_5.json или передайте голос с телефона');}
+  };
+  get('erase').onclick=async()=>{
+    try{await storage500(null);hush500();s.clips=null;refresh();}catch(_){toast('Не удалось удалить голос');}
+  };
+}
+async function send500(s,b){
+  if(b.disabled)return;
+  b.disabled=true;
+  try{
+    const raw=await storage500();
+    if(!raw){toast('Загрузите голос в настройках телефона');return;}
+    const size=90000,total=Math.ceil(raw.length/size);
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+    for(let i=0;i<total;i++){
+      b.textContent='Голос · '+Math.floor(100*i/total)+'%';
+      const reply=await exchange495(s,{chunk:{id,total,i,data:btoa(raw.slice(i*size,(i+1)*size)),voice500:true}});
+      if(reply.error||!reply.voice500)throw Error();
+    }
+    toast('На ТВ нажмите «Принять файл» и установите голос');
+  }catch(_){toast('Проверьте сеанс и версию 5.0 на ТВ');}
+  finally{b.disabled=false;b.textContent='Голос на ТВ';}
+}
+function answer500(text,answer){
+  const c=command495(text);
+  if(answer==='Подтвердите удаление задачи.')return 'delete_confirm';
+  if(c.type==='tab'&&c.tab==='cal')return 'calendar';
+  if(answer==='Уточните дату.')return 'date_request';
+  return '';
+}
+
 let remote495=null,voice495=null,phone495=false;
 const badge495='<svg width="30" height="42" viewBox="0 0 32 46" aria-hidden="true"><path d="M3 43V10L16 2l13 8v33Z" fill="#243f34" stroke="#f2cb75" stroke-width="1.8"/><circle cx="16" cy="12" r="3" fill="#ffdb8d"/><path d="M6 22h20M6 29h20M6 36h20" stroke="#ffda83" stroke-width="4"/></svg>';
 function button495(){
@@ -4283,6 +4442,10 @@ function button495(){
 }
 function command495(value){
   const q=value.trim().toLowerCase().replace(/ё/g,'е').replace(/^(?:сержант[ ,]+)?(?:пожалуйста[ ,]+)?/,'').replace(/[.!?]+$/,'').replace(/\s+/g,' ');
+  if(/^(?:открой|покажи) (?:центр )?уведомлен/.test(q))return {type:'alerts'};
+  if(/^(?:открой|покажи) настройки/.test(q))return {type:'settings'};
+  const edit=q.match(/^(открой|измени|заверши|удали) (?:задачу|указание) (.+)$/);
+  if(edit)return {type:'edit',verb:edit[1],term:edit[2]};
   if(/^(?:прочитай|зачитай|дай|доложи|озвучь|покажи)?\s*(?:утреннюю |краткую )?сводк[ау]/.test(q))return {type:'brief'};
   if(/^(?:создай|добавь|запиши|поставь)\s+/.test(q))return {type:'new',text:value.replace(/^.*?(?:создай|добавь|запиши|поставь)\s+(?:(?:задачу|указание)\s*)?[:,—-]?\s*/i,'')};
   const move=q.match(/^перенеси (?:задачу )?(.+?) на (завтра|послезавтра|сегодня|понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)$/);
@@ -4298,6 +4461,31 @@ function command495(value){
 }
 function run495(value){
   const c=command495(value),active=D.tasks.filter(t=>!t.archived&&!isDone(t));
+  if(c.type==='alerts'){center493();return 'Открыты уведомления.';}
+  if(c.type==='settings'){openSettings();return 'Открыты настройки.';}
+  if(c.type==='edit'){
+    const list=active.filter(t=>t.title.toLowerCase().replace(/ё/g,'е').includes(c.term));
+    if(list.length!==1)return list.length?'Несколько совпадений. Уточните название задачи.':'Такой задачи нет.';
+    const task=clone(list[0]);
+    if(c.verb==='удали'){
+      const id=task.id;
+      confirmDlg('Переместить в корзину «'+task.title+'»?','В корзину').then(async ok=>{
+        if(guarded493()||SEC.decoy)return;
+        if(!ok){cue500('cancelled');return;}
+        const current=D.tasks.find(x=>x.id===id);
+        if(!current||JSON.stringify(current)!==JSON.stringify(task)){toast('Данные изменились. Повторите команду.');return;}
+        if(commit(()=>toTrash('task',current))&&await LAST_COMMIT_RESULT){toast('Перемещено в корзину');cue500('saved');}
+      });
+      return 'Подтвердите удаление задачи.';
+    }
+    if(c.verb==='заверши'){
+      const done=tSt().find(x=>tDone(x.id));
+      if(!done)return 'Проверьте статусы задач.';
+      task.status=done.id;
+    }
+    openTaskForm(task,{noFocus:true});
+    return c.verb==='заверши'?'Проверьте статус и нажмите «Сохранить».':'Открыта карточка задачи.';
+  }
   if(c.type==='brief')return 'В работе '+active.length+'. На сегодня '+active.filter(t=>t.due===today()).length+'. Просрочено '+active.filter(isOverdue).length+'. Выполнено сегодня '+D.tasks.filter(finished493).length+'.';
   if(c.type==='tab'){go(c.tab);return 'Открыт раздел «'+secOf(c.tab).title+'»';}
   if(c.type==='overdue'||c.type==='find'){
@@ -4334,7 +4522,7 @@ function run495(value){
 function stop495(){
   const v=voice495;voice495=null;
   if(v?.audio){v.audio.pause();v.audio.src='';}
-  NP('Sergeant')?.quiet().catch(()=>{});
+  hush500();
 }
 function assistant495(destination=null){
   if(guarded493()||SEC.decoy||voice495)return;
@@ -4344,35 +4532,35 @@ function assistant495(destination=null){
     '<div class="sh-b"><div class="rank495">'+badge495+'<strong id="say495">Сержант слушает</strong></div>'+
     '<textarea id="command495" rows="2" placeholder="Произнесите или введите команду"></textarea>'+
     '<div class="btn-row"><button class="btn" id="again495">Повторить</button><button class="btn primary" id="run495">Выполнить</button></div>'+
-    '<p class="hint">«Зачитай сводку» · «Что на завтра?» · «Открой доски» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
+    '<p class="hint">«Зачитай сводку» · «Что на завтра?» · «Открой уведомления» · «Заверши задачу купить бумагу» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
     '<p class="hint">Голос распознаёт служба Android. Для неё может потребоваться интернет.</p></div>',{small:true,onClose:stop495});
   const field=$('#command495',sh),label=$('#say495',sh),again=$('#again495',sh),run=$('#run495',sh);
   const alive=()=>voice495===v&&sh.isConnected&&!guarded493()&&(!destination||destination===remote495);
   async function execute(){
     if(!alive()||!field.value.trim()||v.running)return;
     const text=field.value.trim().slice(0,500);v.running=true;run.disabled=again.disabled=true;
-    if(command495(text).type==='unknown'){label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
-    let answer;
+    if(command495(text).type==='unknown'){play500('repeat','Повторите команду.',true);label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
+    let answer,onTV=false;
     if(destination){
       try{
         const res=await exchange495(destination,{voice:text});
         if(!alive())return;
         if(!res.answer)throw Error();
-        answer=res.answer;
+        answer=res.answer;onTV=!!res.onTV;
       }catch(_){label.textContent='Проверьте связь и закройте диалог на ТВ';v.running=run.disabled=again.disabled=false;return;}
     }
     closeSheet();
     if(!destination)answer=run495(text);
-    toast(answer);plugin.speak({text:answer}).catch(()=>{});
+    toast(answer);if(!onTV)play500(answer500(text,answer),answer);
   }
   async function listen(){
     if(!alive()||v.running)return;
     run.disabled=again.disabled=true;label.textContent='Сержант слушает';
-    try{await plugin.speak({text:'Сержант слушает'});}
+    try{await play500('listen','Сержант слушает',true);}
     catch(_){
       if(!alive())return;
       try{
-        v.audio=new Audio('greeting495.wav');
+        v.audio=new Audio('greeting495.wav');v.audio.volume=sound500.level/100;
         await new Promise((ok,fail)=>{v.audio.onended=ok;v.audio.onerror=fail;v.audio.play().catch(fail);});
       }catch(_){}
     }
@@ -4414,10 +4602,11 @@ async function scan495(){
     const key=await crypto.subtle.importKey('raw',Uint8Array.from(r.secret.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);
     if(guarded493())return;
     const s=remote495={key};
-    const sh=openSheet(head('Управление ТВ')+'<div class="bar495">'+button495()+'<span>Команды на телевизор</span></div><iframe title="Задачи телевизора" id="tv495"></iframe>',{onClose:()=>{
+    const sh=openSheet(head('Управление ТВ')+'<div class="bar495">'+button495()+'<span>Команды на ТВ</span><button class="btn sm" id="send500">Голос на ТВ</button></div><iframe title="Задачи телевизора" id="tv495"></iframe>',{onClose:()=>{
       remote495=null;api.disconnect().catch(()=>{});stop495();
     }});
     $('.sg495',sh).onclick=()=>assistant495(s);
+    const send=$('#send500',sh);send.onclick=()=>send500(s,send);
     const frame=$('#tv495',sh);
     frame.onload=()=>{frame.contentWindow.postMessage({type:'key495',secret:r.secret},location.origin);};
     s.frame=frame;frame.src='remote495.html';
@@ -4427,7 +4616,9 @@ window.addEventListener('message',async e=>{
   const s=remote495;
   if(!s||e.origin!==location.origin||e.source!==s.frame?.contentWindow||e.data?.type!=='send495'||guarded493())return;
   let payload=null;
-  try{payload=(await NP('Sergeant').exchange({payload:e.data.payload})).payload;}catch(_){}
+  try{payload=(await NP('Sergeant').exchange({payload:e.data.payload})).payload;
+    if(!s.confirmed&&payload){s.confirmed=true;cue500('tv_connected');}
+  }catch(_){}
   if(s===remote495&&!guarded493())e.source.postMessage({type:'reply495',id:e.data.id,payload},e.origin);
 });
 

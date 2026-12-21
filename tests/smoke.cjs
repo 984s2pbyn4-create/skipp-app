@@ -23,5 +23,8 @@ if(capture.due!==addDays(today(),1)||capture.dueTime!=='10:00'||!capture.title.i
 D.tasks=[{title:'Купить бумагу',status:firstT(),id:'A'}];
 run495('Перенеси задачу купить бумагу на пятницу');
 if(!capture.due||parseD(capture.due).getDay()!==5||D.tasks[0].due)throw Error('reschedule');
+for(const [text,kind] of [['Заверши задачу купить бумагу','edit'],['Открой уведомления','alerts'],['Удали задачу купить бумагу','edit'],['Открой настройки','settings']])if(command495(text).type!==kind)throw Error(text);
+if(answer500('Открой календарь','')!=='calendar')throw Error('voice pack');
+run495('Заверши задачу купить бумагу');if(!isDone(capture)||isDone(D.tasks[0]))throw Error('premature completion');
 console.log('Voice commands passed');
 })();`,ctx);

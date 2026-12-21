@@ -2,7 +2,7 @@ name: Сборка APK
 
 on:
   push:
-    branches: [ main, tv-493-preview ]
+    branches: [ main, tv-493-preview, sergeant-500-preview ]
   workflow_dispatch:
 
 jobs:
@@ -44,7 +44,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq espeak-ng
           espeak-ng -v ru -s 142 -p 34 -w android/app/src/main/assets/public/greeting495.wav "Сержант слушает"
-          sed -i -E "s/versionCode [0-9]+/versionCode $((10000 + GITHUB_RUN_NUMBER))/;s/versionName \"[^\"]*\"/versionName \"4.9.5\"/" android/app/build.gradle
+          sed -i -E "s/versionCode [0-9]+/versionCode $((10000 + GITHUB_RUN_NUMBER))/;s/versionName \"[^\"]*\"/versionName \"5.0.0\"/" android/app/build.gradle
           TZ=UTC node tests/check.cjs
           node tests/smoke.cjs
 
