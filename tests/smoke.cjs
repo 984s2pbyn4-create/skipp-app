@@ -23,10 +23,20 @@ if(capture.due!==addDays(today(),1)||capture.dueTime!=='10:00'||!capture.title.i
 D.tasks=[{title:'Купить бумагу',status:firstT(),id:'A'}];
 run495('Перенеси задачу купить бумагу на пятницу');
 if(!capture.due||parseD(capture.due).getDay()!==5||D.tasks[0].due)throw Error('reschedule');
-for(const [text,kind] of [['Заверши задачу купить бумагу','edit'],['Открой уведомления','alerts'],['Удали задачу купить бумагу','edit'],['Открой настройки','settings']])if(command495(text).type!==kind)throw Error(text);
+for(const [text,kind] of [['Заверши задачу купить бумагу','finish'],['Открой уведомления','alerts'],['Удали задачу купить бумагу','edit'],['Открой настройки','settings']])if(command495(text).type!==kind)throw Error(text);
 if(answer500('Открой календарь','')!=='calendar')throw Error('voice pack');
-run495('Заверши задачу купить бумагу');if(!isDone(capture)||isDone(D.tasks[0]))throw Error('premature completion');
-console.log('Voice commands passed');
+if(!matches51(D.tasks,'бумагу',isDone).length||isDone(D.tasks[0]))throw Error('premature completion');
+const now51=new Date(2026,1,1,17,30);
+for(const [phrase,delta] of [['разбуди в 6 часов 00 минут',750],['напомни через десять минут о докладе',10],['разбуди в двадцать один час',210],['напомни через 2 часа о совещании',120]]){
+  const alarm=parseAlarm51(phrase,now51);
+  if(!alarm||alarm.at-Number(now51)!==delta*60000)throw Error(phrase);
+}
+for(const [phrase,kind] of [['Сержант, беспилотная опасность!','drone'],['ракетная опасность','rocket']])if(command495(phrase).kind!==kind)throw Error(phrase);
+if(parseAlarm51('разбуди в 25:45',now51)||command495('отбой ракетной опасности').type==='danger')throw Error('false alarm');
+if(date51(new Date(2026,11,31)).join()!=='today,30,d1,m12'||num51(221,true).join()!=='200,20,f1')throw Error('voice numbers');
+const peer=clone(D);peer.tasks=[{id:'B',title:'ТВ',status:firstT(),updatedAt:Date.now()}];
+if(merge51(D,peer,'today').tasks.length!==2||merge51(D,peer,'full').tasks[0].id!=='B'||D.tasks[0].id!=='A')throw Error('transfer');
+console.log('Voice commands and transfer passed');
 })();`,ctx);
 vm.runInNewContext(source+`
 for(const [cmd,result,id] of [

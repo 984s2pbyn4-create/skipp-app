@@ -14,3 +14,16 @@ fs.writeFileSync(manifest,fs.readFileSync(manifest,'utf8').replace('</manifest>'
 <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>
 <intent><action android:name="android.intent.action.OPEN_DOCUMENT"/><data android:mimeType="*/*"/></intent>
 </queries></manifest>`));
+fs.writeFileSync(manifest,fs.readFileSync(manifest,'utf8').replace('</application>',`
+<receiver android:name=".Duty$Receiver" android:exported="false">
+<intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter>
+</receiver>
+<service android:name=".Duty$Ring" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+</application>`).replace('</manifest>',`
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+</manifest>`));

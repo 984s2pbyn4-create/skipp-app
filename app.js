@@ -1,4 +1,4 @@
-/* СКиП v5.0.1 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v5.1.0 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -81,6 +81,7 @@ const SECTIONS = [
   {id:'dash',    title:'Штаб',        icon:'hq'},
   {id:'mine',    title:'Мои задачи',  icon:'me'},
   {id:'orders',  title:'Указания',    icon:'send'},
+  {id:'routine', title:'Распорядок дня', icon:'cal'},
   {id:'cal',     title:'Календарь',   icon:'cal'},
   {id:'boards',  title:'Доски',       icon:'boards'},
   {id:'subs',    title:'Абоненты',    icon:'phone'},
@@ -106,7 +107,7 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='5.0.1';
+const SKIPP_VERSION='5.1.0';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
@@ -305,6 +306,8 @@ async function eraseAllLocalData(){
     tx.onabort=()=>reject(tx.error || new Error('Не удалось очистить IndexedDB'));
     tx.onerror=()=>{};
   });
+  clearTimeout(scheduleTimer51);alarmRevision51++;
+  if(NATIVE){await storage500(null);sound500.clips=null;hush500();await NP('Duty')?.stop();await NP('Duty')?.update({items:[]});}
   // No legacy data may survive and be migrated back to an empty IndexedDB.
   for (const key of [KEY,PIN_KEY,'skipp_pin_fail','skipp_aux','skipp_dx','skipp_legacy_conflict_v14',UKEY]) localStorage.removeItem(key);
   LAST_RAW=null; BASELINE_READY=false;
@@ -321,11 +324,11 @@ async function recoveryPut(raw){
     tx.onerror = () => reject(tx.error || new Error('Ошибка снимка'));
   });
 }
-async function recoveryGet(){
+async function recoveryGet(id='previous'){
   const db = await recoveryDb();
   return new Promise((resolve,reject) => {
     const tx = db.transaction('snapshots','readonly');
-    const req = tx.objectStore('snapshots').get('previous');
+    const req = tx.objectStore('snapshots').get(id);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => reject(req.error || new Error('Ошибка чтения снимка'));
   });
@@ -378,7 +381,7 @@ async function offerRecovery(){
     location.reload();
   } catch(err){ toast('Не удалось восстановить резервный снимок'); console.error(err); }
 }
-const VALID_COLLECTIONS = ['tasks','boards','bcards','people','mcols','subs','journal','trash'];
+const VALID_COLLECTIONS = ['routine','tasks','boards','bcards','people','mcols','subs','journal','trash'];
 const IMPORT_LIMITS = {tasks:30000,boards:300,bcards:30000,people:20000,mcols:1000,subs:30000,journal:30000,trash:30000};
 function validateImportBounds(d){
   let visited=0;
@@ -424,6 +427,7 @@ function validateData(d){
         if(ids.has(x.id))throw new Error('Дублирующийся ID: '+k);ids.add(x.id);}
     }
   }
+  for(const x of d.routine||[])if(!x.id||!Number.isFinite(x.at)||typeof x.title!=='string'||typeof x.wake!=='boolean')throw Error('Проверьте распорядок дня');
   for (const t of d.tasks) {
     if (t.assignees != null && (!Array.isArray(t.assignees) || t.assignees.some(a => !a || typeof a !== 'object' || Array.isArray(a)))) throw new Error('Некорректные исполнители задачи');
     if (t.checklist != null && (!Array.isArray(t.checklist) || t.checklist.some(i => !i || typeof i !== 'object' || Array.isArray(i)))) throw new Error('Некорректный список проверки');
@@ -442,7 +446,7 @@ function setReadOnly(reason){ STORAGE_READONLY = true; console.error(reason); se
 function storageWrite(key, value){ localStorage.setItem(key, value); if (localStorage.getItem(key) !== value) throw new Error('Не удалось проверить запись'); }
 function safeIterations(n){ const v = Number(n == null ? ITER : n); if (!Number.isInteger(v) || v < 10000 || v > 2000000) throw new Error('Недопустимые параметры шифрования'); return v; }
 function blank(){
-  return {v:2, tasks:[], boards:[], bcards:[], people:[], mcols:[], subs:[], journal:[], trash:[],
+  return {v:2, routine:[], tasks:[], boards:[], bcards:[], people:[], mcols:[], subs:[], journal:[], trash:[],
     settings:{theme:'headquarters', splashQuality:'1080', splashSound:true, splashRadio:true, splashMode:'always', splash:true, sign:'', dash:{order:DASH_DEFAULT.slice(), hidden:{}, custom:{}},
       taskStatuses:clone(DEF_TASK_ST), asgStatuses:clone(DEF_ASG_ST), views:{mine:'list', orders:'list'},
       tpl:{order:'emoji', remind:'emoji', customOrder:'', customRemind:''}}};
@@ -512,6 +516,7 @@ function migrate(){
   D.tasks.forEach(t => { if (!tt.has(t.status)) t.status = firstT(); (t.assignees || []).forEach(a => { if (!ta.has(a.status)) a.status = firstA(); }); });
 }
 function saveLocal(){
+  if(local51)return saveRemote51();
   if (!STORAGE_OK || STORAGE_READONLY || SEC.locked) { toast('Сохранение недоступно'); return false; }
   try { validateData(D); } catch(err){ console.error('Отказ в сохранении некорректной базы',err); toast('Сохранение остановлено: некорректный формат данных'); return false; }
   const str=JSON.stringify(D);
@@ -528,7 +533,7 @@ function saveLocal(){
     } else await writeMain(str);
   });
   PENDING_WRITES++;
-  const tracked=operation.then(()=>{PENDING_WRITES--;return true;},err=>{
+  const tracked=operation.then(()=>{PENDING_WRITES--;schedule51();return true;},err=>{
     PENDING_WRITES--; LAST_SAVE_ERROR=err; STORAGE_OK=false;
     setReadOnly(err); toast('Ошибка записи. Изменения заблокированы до восстановления.'); throw err;
   });
@@ -574,6 +579,7 @@ function trimHistory(){
   while(HIST.redo.length>12 || HIST.redo.reduce((n,x)=>n+x.length,0)>5_000_000)HIST.redo.shift();
 }
 function commit(fn){
+  if(writing51||remote495?.loading){toast('Идёт обмен данными');return false;}
   COMMIT_ACTION_COUNTER++;
   LAST_COMMIT_RESULT=Promise.resolve(false);
   SEARCH_TEXT_CACHE = new WeakMap();
@@ -582,8 +588,8 @@ function commit(fn){
   if (!PRIMARY_IDB_READY || STORAGE_READONLY || !STORAGE_OK || SEC.locked || PENDING_WRITES) {
     toast(PENDING_WRITES ? 'Подождите завершения сохранения' : 'Изменения заблокированы: сохранение недоступно'); return false;
   }
-  const before = JSON.stringify(D);
-  try { fn(); autoArchive(true); } catch(e) { D = JSON.parse(before); toast('Не удалось выполнить действие'); console.error(e); render(); return false; }
+  const dbBefore=D,before = JSON.stringify(D);
+  try { fn(); autoArchive(true);stamp51(before); } catch(e) { D = JSON.parse(before); toast('Не удалось выполнить действие'); console.error(e); render(); return false; }
   const result = save();
   if (result === false) { D = JSON.parse(before); render(); return false; }
   HIST.undo.push(before); trimHistory();
@@ -592,7 +598,7 @@ function commit(fn){
   if (result && typeof result.then === 'function') result.catch(() => {
     // The failed edit is not durable; restore the last known in-memory state.
     // Storage remains read-only until the user recovers/reloads.
-    if(!SEC.locked){D = JSON.parse(before);render();}
+    if(!SEC.locked&&D===dbBefore){D = JSON.parse(before);render();}
     HIST.undo.pop(); HIST.redo.length = 0;
     saveNotice('Изменение отменено: ошибка сохранения', 'error');
   });
@@ -601,19 +607,19 @@ function commit(fn){
 function undo(){
   if (!HIST.undo.length || STORAGE_READONLY || PENDING_WRITES) { if (PENDING_WRITES) toast('Дождитесь завершения сохранения'); return; }
   const prev = JSON.stringify(D), target = HIST.undo[HIST.undo.length-1];
-  D = JSON.parse(target); const r = save();
+  D = JSON.parse(target); const current=D,r = save();
   if (r === false) { D = JSON.parse(prev); return; }
   HIST.undo.pop(); HIST.redo.push(prev);
-  if (r && typeof r.then === 'function') r.catch(() => { D=JSON.parse(prev); HIST.redo.pop(); HIST.undo.push(target); render(); });
+  if (r && typeof r.then === 'function') r.catch(() => { if(D!==current||SEC.locked)return; D=JSON.parse(prev); HIST.redo.pop(); HIST.undo.push(target); render(); });
   render();
 }
 function redo(){
   if (!HIST.redo.length || STORAGE_READONLY || PENDING_WRITES) { if (PENDING_WRITES) toast('Дождитесь завершения сохранения'); return; }
   const prev = JSON.stringify(D), target = HIST.redo[HIST.redo.length-1];
-  D = JSON.parse(target); const r = save();
+  D = JSON.parse(target); const current=D,r = save();
   if (r === false) { D = JSON.parse(prev); return; }
   HIST.redo.pop(); HIST.undo.push(prev);
-  if (r && typeof r.then === 'function') r.catch(() => { D=JSON.parse(prev); HIST.undo.pop(); HIST.redo.push(target); render(); });
+  if (r && typeof r.then === 'function') r.catch(() => { if(D!==current||SEC.locked)return; D=JSON.parse(prev); HIST.undo.pop(); HIST.redo.push(target); render(); });
   render();
 }
 
@@ -723,6 +729,7 @@ function restoreTrash(x){
   return null;
 }
 function autoArchive(skipSave){
+  if(local51&&!skipSave)return;
   if(!skipSave){
     if(STORAGE_READONLY || SEC.locked || PENDING_WRITES || !PRIMARY_IDB_READY)return;
     const td=today(); const hasToday=tSt().some(st=>st.id==='today'&&!st.done),f=firstT();
@@ -830,7 +837,7 @@ function copyFallback(text){
 const UKEY = 'skipp_offline_ui';
 const U = {tab:'dash', search:'', asg:'', showDone:{}, exp:{}, cal:{y:new Date().getFullYear(), m:new Date().getMonth()}, sel:today(), calMode:'month', board:null, jFilter:'all', jSort:'date', subQ:'', clOpen:{}};
 try { const u = JSON.parse(localStorage.getItem(UKEY) || '{}'); if (u.tab && SECTIONS.some(s => s.id === u.tab)) U.tab = u.tab; if (u.board) U.board = u.board; } catch (e) {}
-function saveUI(){ try { localStorage.setItem(UKEY, JSON.stringify({tab:U.tab, board:U.board})); } catch (e) {} }
+function saveUI(){ if(local51)return; try { localStorage.setItem(UKEY, JSON.stringify({tab:U.tab, board:U.board})); } catch (e) {} }
 let toastTimer = null;
 function toast(msg){
   const old = $('.toast'); if (old) old.remove();
@@ -937,8 +944,7 @@ function tabbarHtml(){
 function topHtml(){
   return '<img class="mobile-brand-mark" src="icon-192.png" alt="" width="48" height="48"><h1>'+esc(secOf(U.tab).title)+'</h1><div class="acts">'+
     (NATIVE&&phone495&&!SEC.decoy?button495().replace('<button ','<button data-a="sg495" '):'')+
-    (phone495?'':'<button class="btn sm" data-a="layout493" data-layout title="Физическая клавиатура · F2 или Ctrl + пробел. АБВ — системный ввод">'+layoutLabel()+'</button>')+
-    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?.received?'Принять файл':lan493?'Wi-Fi ●':phone495?'QR · ТВ':'Wi-Fi')+'</button>':'')+
+    (NATIVE&&!SEC.decoy?'<button class="btn sm" id="wifi493" data-a="wifi493">'+(lan493?.received?'Принять файл':lan493||remote495?'QR · ТВ ●':'QR · ТВ')+'</button>':'')+
     '<button type="button" class="icon-btn" data-a="alerts493" aria-label="Уведомления">'+ic('bell',21)+'<b id="n493"></b></button>'
     + '<button type="button" class="icon-btn" data-a="undo"'+(HIST.undo.length ? '' : ' disabled')+' aria-label="Отменить действие" title="Отменить">'+ic('undo')+'</button>'
     + '<button type="button" class="icon-btn" data-a="redo"'+(HIST.redo.length ? '' : ' disabled')+' aria-label="Вернуть действие" title="Вернуть">'+ic('redo')+'</button></div>';
@@ -1598,6 +1604,7 @@ function viewPlanner2(){
     +'<section class="sec"><div class="sec-h"><h2>Без срока</h2><span class="n">'+missing.length+'</span></div>'+(missing.length?'<div class="list grid2">'+missing.slice(0,30).map(t=>taskCard(t,{compact:true})).join('')+'</div>':'')+'</section>';
 }
 function viewBackup2(){
+  if(local51)return '<p>Для резервирования используйте меню ТВ → Отправить на телефон. Для локального восстановления переключитесь на телефон.</p>';
   return '<div class="ext-panel"><h2>Резервирование и перенос данных</h2><p class="hint">Выгрузка содержит всю базу. Для переноса на другое устройство сохраните JSON и импортируйте его там. Облачная синхронизация не используется.</p>'
   +'<div class="btn-row"><button class="btn primary" data-a="ext-backup">'+ic('download',18)+'Создать резервную копию</button><label class="btn" style="cursor:pointer">'+ic('upload',18)+'Выбрать JSON<input id="ext-import"  type="file" accept=".json,application/json" hidden></label>'+(NATIVE?'<button class="btn" data-a="pick493">Открыть через Android</button>':'')+'</div>'
   +'<p class="hint">Последняя подтверждённая выгрузка: '+esc(D.settings.lastBackup?fmtDT(D.settings.lastBackup):'нет данных')+'. Перед восстановлением создайте копию текущей базы. Импорт полностью заменяет локальные данные после подтверждения.</p></div>'
@@ -1608,7 +1615,7 @@ function viewBackup2(){
   +'<p class="hint">Это журнал выполненных выгрузок, а не хранилище файлов. Для восстановления необходим ранее сохранённый JSON-файл. История хранится в базе и входит в экспорт.</p></div></section>';
 }
 
-const VIEWS = {ext_search:viewSearch2,ext_analytics:viewAnalytics2,ext_planner:viewPlanner2,ext_backup:viewBackup2,trash:viewTrash, dash:viewDash, mine:viewMine, orders:viewOrders, cal:viewCal, boards:viewBoards, subs:viewSubs, journal:viewJournal, archive:viewArchive};
+const VIEWS = {routine:routine51,ext_search:viewSearch2,ext_analytics:viewAnalytics2,ext_planner:viewPlanner2,ext_backup:viewBackup2,trash:viewTrash, dash:viewDash, mine:viewMine, orders:viewOrders, cal:viewCal, boards:viewBoards, subs:viewSubs, journal:viewJournal, archive:viewArchive};
 let PREVIOUS_RENDER_TAB=null;
 // Avoid replacing unchanged DOM subtrees: preserves focus, event handlers and scroll.
 // The view HTML is still calculated on each call; this is a conservative DOM optimization.
@@ -1775,6 +1782,11 @@ function render(){
   replaceIfChanged($('#tabbar'), tabbarHtml());
   replaceIfChanged($('#top'), topHtml());
   const mainHtml=(VIEWS[U.tab] || viewDash)();
+  let bar=$('#switch51bar');
+  if(remote495&&!SEC.locked){
+    if(!bar){bar=document.createElement('div');bar.id='switch51bar';$('#top').after(bar);}
+    bar.innerHTML='<button data-a="source51" class="btn sm">'+(local51?'ТВ ▾':'Телефон ▾')+'</button><button class="btn sm" data-a="send51">Отправить на '+(local51?'телефон':'ТВ')+'</button><small>Голос → ТВ</small>';
+  }else bar?.remove();
   const mainChanged = U.tab==='boards' && sameTab ? replaceBoardIfChanged(mainNode,mainHtml) : (sameTab && ['mine','orders','ext_search'].includes(U.tab) ? replaceTaskListsIfChanged(mainNode,mainHtml) : replaceIfChanged(mainNode,mainHtml));
   if(mainChanged){
     if(sameTab && mainNode && mainNode.scrollTop !== previousScroll) mainNode.scrollTop=previousScroll;
@@ -2526,7 +2538,7 @@ function settingsGroupHtml(g){
     + '<div class="set-sec"><h3>Кинематографическая заставка СКиП</h3><label class="switch"><input type="checkbox" id="st-splash"'+(D.settings.splash !== false ? ' checked' : '')+'><span>Показывать при запуске</span></label>'
     + '<div class="seg" id="st-spm">'+[['always', 'Каждый запуск'], ['daily', 'Раз в сутки']].map(x => '<button type="button" data-v="'+x[0]+'" class="'+((D.settings.splashMode || 'always') === x[0] ? 'on' : '')+'">'+x[1]+'</button>').join('')+'</div>'
     + '<label class="switch"><input type="checkbox" id="st-splash-sound"'+(D.settings.splashSound !== false ? ' checked' : '')+'><span>Звук кинематографической заставки</span></label>'
-    + '<label class="switch"><input type="checkbox" id="st-splash-radio"'+(D.settings.splashRadio !== false ? ' checked' : '')+'><span>Голосовое радиоприветствие по времени суток</span></label>'
+    + '<label class="switch"><input type="checkbox" id="st-splash-radio"'+(D.settings.splashRadio !== false ? ' checked' : '')+'><span>Доклад Сержанта в конце заставки · голос 5.1</span></label>'
     + '<p class="hint" style="margin:0">На iPhone и iPad для включения звука может потребоваться касание экрана.</p>'
     + '<div class="fld"><span class="lbl">Качество видео</span><div class="seg" id="st-sq">'+[['auto','Авто'],['720','720p'],['1080','1080p']].map(x => '<button type="button" data-v="'+x[0]+'" class="'+((D.settings.splashQuality || 'auto') === x[0] ? 'on' : '')+'">'+x[1]+'</button>').join('')+'</div></div>'
     + '<div class="btn-row"><button type="button" class="btn sm" data-s="splash-test">'+ic('repeat',16)+'Проверить заставку</button></div></div>'
@@ -2544,7 +2556,7 @@ function settingsGroupHtml(g){
   if (g === 'safe') return '<p style="margin:0">'+(pinSet() ? (pinRecV2() ? 'Код включён. Данные зашифрованы, но цифровой PIN можно подобрать при доступе к копии базы. Для особо важных данных используйте длинный пароль и зашифрованные резервные копии.' : 'Код-пароль включён.') : 'Код выключен. Цифровой PIN удобен для входа, но недостаточно устойчив к офлайн-перебору зашифрованной базы.')+'</p>'
     + (pinSet() ? '<div class="fld"><span class="lbl">Автоблокировка</span><div class="seg" id="st-al">'+[[0,'Сразу'],[1,'1 мин'],[5,'5 мин'],[15,'15 мин'],[-1,'Выкл']].map(x => '<button type="button" data-v="'+x[0]+'" class="'+(autolockMin() === x[0] ? 'on' : '')+'">'+x[1]+'</button>').join('')+'</div><span class="hint" style="margin:0">Если приложение свёрнуто дольше этого времени, при возврате снова нужен код. Пока свёрнуто, содержимое скрыто.</span></div>' : '')
     + (SEC.decoy ? '' : '<div class="btn-row">' + (pinSet() ? '<button type="button" class="btn sm" data-s="pin-set">Сменить код</button><button type="button" class="btn sm danger-o" data-s="alarm">Тревога'+(auxRec() ? ' (вкл.)' : '')+'</button><button type="button" class="btn sm danger-o" data-s="pin-off">Выключить код</button>' : '<button type="button" class="btn sm primary" data-s="pin-set">Включить код-пароль</button>') + '</div>');
-  if (g === 'data') return (SEC.decoy ? '' : '<p style="margin:0">Всё хранится только на этом устройстве и никуда не отправляется. Чтобы перенести задачи на другое устройство, выгрузите файл, передайте его любым способом (Telegram, почта, AirDrop) и загрузите там.</p>'
+  if (g === 'data') return (SEC.decoy ? '' : '<p style="margin:0">База хранится на устройстве. Во время сеанса QR доверенный телефон получает доступ к данным. Чтобы перенести задачи на другое устройство, выгрузите файл, передайте его любым способом (Telegram, почта, AirDrop) и загрузите там.</p>'
     + '<div class="btn-row"><button type="button" class="btn sm" data-s="backup">'+ic('download', 16)+'Выгрузить данные</button><button type="button" class="btn sm" data-s="import">'+ic('upload', 16)+'Загрузить данные</button><input type="file" id="st-file" accept=".json,application/json" style="display:block;width:100%;margin-top:8px"></div><button type="button" class="btn sm" data-s="xlsx">'+ic('download', 16)+'Задачи в Excel</button></div>'
     + '<div class="btn-row"><button type="button" class="btn sm" id="skipp-diagnostics">Диагностика производительности</button></div>'
     + '<p class="hint" style="margin:0">Загрузка заменяет все данные на устройстве данными из файла.</p>')
@@ -2553,8 +2565,15 @@ function settingsGroupHtml(g){
     + (hasDemo() ? '<button type="button" class="btn sm danger-o" data-s="demo-off">Убрать образец</button>' : '<button type="button" class="btn sm" data-s="demo">Образец</button>') + '</div>';
 }
 function openSettings(group){
+  if(local51)return panel51();
   if (!group) {
     const root = openSheet(head('Настройки') + '<div class="menu set-menu">' + SET_GROUPS.map(g => '<button type="button" data-g="'+g[0]+'">'+ic(g[2], 22)+'<span class="sm-t"><b>'+g[1]+'</b><small>'+esc(g[3]())+'</small></span><span class="ck">'+ic('chevR', 18)+'</span></button>').join('') + '</div>', {small:true});
+    if(!SEC.decoy){
+      for(const [text,fn,icon] of [['Масштаб интерфейса и шрифта',display51,'grid'],['Откат последнего обмена',rollback51,'undo']]){
+        const btn=document.createElement('button');btn.type='button';btn.innerHTML=ic(icon,22)+'<span>'+text+'</span>';
+        btn.onclick=fn;$('.set-menu',root).prepend(btn);
+      }
+    }
     if(NATIVE&&!SEC.decoy){
       const voice=document.createElement('button');voice.type='button';
       voice.innerHTML=badge495+'<span class="sm-t"><b>Сержант</b><small>Голос, громкость и проверка озвучки</small></span>';
@@ -2934,6 +2953,7 @@ function askPin(then){
   }});
 }
 async function lockNow(){
+  if(remote495)disconnect51();
   stop495();end493();$("#pop493")?.remove();seen493.clear();
   if (!pinSet() || $('.lock-screen')) return;
   document.body.classList.add('privacy');
@@ -2955,7 +2975,7 @@ async function lockNow(){
 function afterUnlock(){
   INTRO_DONE = false;
   document.body.classList.remove('locked','privacy');
-  autoArchive();render();startIntro();
+  autoArchive();render();schedule51();startIntro();
 }
 
 /* ================= офлайн-генератор Excel (.xlsx) ================= */
@@ -3286,7 +3306,7 @@ function showSplash(then){
   const candidates=rawCandidates.filter((x,i,a)=>a.findIndex(y=>y.path===x.path&&y.cached===x.cached)===i);
   let ctx=INTRO_AUDIO_CONTEXT; INTRO_AUDIO_CONTEXT=null;
   const soundOn=D.settings.splashSound!==false;
-  const radioOn=soundOn && D.settings.splashRadio!==false;
+  const reportOn=soundOn && D.settings.splashRadio!==false;const radioOn=false;
   let soundtrack=null,radioSource=null,musicGain=null,radioStarted=false,radioBuffer=null,radioPromise=null;
   let soundtrackBuffer=null,soundtrackPromise=null;
   let playing=false;
@@ -3305,7 +3325,7 @@ function showSplash(then){
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
     video.pause();video.removeAttribute('src');video.load();
     if(cachedMovieURL){URL.revokeObjectURL(cachedMovieURL);cachedMovieURL=null;}
-    ov.classList.add('out');setTimeout(()=>{ov.remove();if(then && !SEC.locked && !document.body.classList.contains('privacy'))then();},240);
+    ov.classList.add('out');setTimeout(()=>{ov.remove();if(reportOn&&(videoEnded||fallback)&&!guarded493())load500.then(()=>{if(!voice495&&sound500.clips?.greet)say51(report51(Date.now(),'greet'));else cue500('listen');});if(then && !SEC.locked && !document.body.classList.contains('privacy'))then();},240);
   };
   SKIPP_FORCE_CLOSE_SPLASH=close;
   const showFallback=()=>{
@@ -3696,8 +3716,22 @@ async function handle(a, el){
   switch (a) {
     case 'layout493': nextLayout();break;
     case 'alerts493': center493();break;
-    case 'sg495': assistant495();break;
-    case 'wifi493': if(phone495&&!lan493)selectRole495();else connect493();break;
+    case 'source51': if(remote495)switch51(remote495);break;
+    case 'send51': if(remote495)transfer51(remote495);break;
+    case 'new51':event51();break;
+    case 'wake51':event51({},true);break;
+    case 'event51':{const row=D.routine.find(x=>x.id===id);if(row)event51(row,row.wake);break;}
+    case 'stop51':hush500();if(local51)await exchange495(remote495,{cue51:'stop'}).catch(()=>toast('Нет связи'));else NP('Duty')?.stop();break;
+    case 'test51':if(local51)await exchange495(remote495,{cue51:'test'}).catch(()=>toast('Нет связи'));else if(sound500.clips?.wake)say51(report51(Date.now(),'wake'));else toast('Загрузите голос 5.1');break;
+    case 'allow51':{
+      const api=NP('Duty');if(local51||!api){toast('Проверьте разрешения на самом устройстве Android');break;}
+      const opt=await api.status();
+      if(!opt.exact||!opt.notifications)await api.allow();
+      else if(await schedule51(true))toast('Разрешения выданы · запланировано сигналов '+(await api.status()).count);
+      break;
+    }
+    case 'sg495': assistant495(remote495);break;
+    case 'wifi493': if(remote495)panel51();else if(phone495&&!lan493)selectRole495();else connect493();break;
     case 'stat493': {
       const k=el.dataset.stat;
       if(k==='people'){go('orders');break;}
@@ -3854,7 +3888,7 @@ window.addEventListener('beforeunload', e => {
 });
 /* ================= запуск ================= */
 async function startApp(){
-  await initializePrimary();
+  size51();await initializePrimary();
   load();
   if (!STORAGE_READONLY && !SEC.locked && LAST_RAW) recoveryGet().then(snap => { if (!snap) recoveryQueue(LAST_RAW); }).catch(() => {});
   autoArchive();
@@ -3945,7 +3979,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=501').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=510').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -4075,6 +4109,7 @@ function list493(now){
 }
 const seen493=new Set();
 function tick493(){
+  if(local51)return;
   if(guarded493()||document.hidden||$('.ski-splash,.tour'))return;
   const list=list493(Date.now()),active=list.filter(x=>x.due&&!x.read);
   const badge=$('#n493');
@@ -4126,7 +4161,7 @@ let lan493=null;
 function end493(){
   const s=lan493;lan493=null;
   if(s){clearTimeout(s.timer);s.plugin.end().catch(()=>{});s.secret=null;s.key=null;s.view?.remove();s.versions.clear();}
-  const b=$('#wifi493');if(b)b.textContent='Wi-Fi';
+  const b=$('#wifi493');if(b)b.textContent='QR · ТВ';
 }
 function lanReady(s){return s===lan493&&!guarded493()&&!SEC.decoy&&!document.hidden&&Date.now()<s.until;}
 function syncView493(s){
@@ -4177,13 +4212,32 @@ async function respond493(s,msg){
   if(s.done.size>15000)throw Error();
   const reply={rid:msg.rid,kind:'reply'};
   if(PENDING_WRITES||STORAGE_READONLY||!STORAGE_OK)return {...reply,error:'busy'};
+  if(msg.sync51)return server51(s,msg.sync51,reply);
+  if(s.full51&&msg.cue51){
+    if(msg.cue51==='stop'){hush500();NP('Duty')?.stop();}
+    else if(msg.cue51==='test')say51(report51(Date.now(),'wake'));
+    else if(['listen','repeat','confirm','cancelled','tv_connected','created','sync','saved','done','rescheduled','understood','affirm','time_request','date_request','scheduled','remind'].includes(msg.cue51))await play500(msg.cue51);
+    return {...reply,onTV:true};
+  }
+  if(s.full51&&Array.isArray(msg.finish51)){
+    if(SHEETS.length||msg.rev!==await revision51(D)||!lanReady(s))return {...reply,error:'changed'};
+    const rows=D.tasks.filter(x=>msg.finish51.includes(x.id)&&!isDone(x)&&!x.archived),goal=tSt().find(x=>x.done);
+    if(!goal||!rows.length||rows.length!==msg.finish51.length||!commit(()=>rows.forEach(x=>setOverall(x,goal.id)))||!await LAST_COMMIT_RESULT)return {...reply,error:'changed'};
+    cue500(rows.length===1?'done':'saved');reply.saved51=true;s.done.set(msg.rid,reply);return reply;
+  }
   if(typeof msg.voice==='string'){
     if(SHEETS.length||SETTING_INPUTS.size||$('#quick')?.value||msg.voice.length>500)return {...reply,error:'busy'};
-    reply.answer=run495(msg.voice);
-    if(sound500.clips&&allowed500()){
-      const id=answer500(msg.voice,reply.answer);
-      if(id&&!voice495&&!sound500.player){cue500(id);reply.onTV=true;}
+    const cmd=command495(msg.voice);
+    if(cmd.type==='danger'){
+      if(!msg.confirm51||!s.full51)return {...reply,error:'confirmation'};
+      if(!allowed500()||!sound500.clips?.[cmd.kind])return {...reply,answer:'На ТВ включите звук и установите голос 5.1.',onTV:true};
+      startDanger51(cmd.kind);reply.answer='Местный сигнал на ТВ';
+    }else{
+      reply.answer=run495(msg.voice);
+      reply51(msg.voice,reply.answer);
+      toast(reply.answer);
     }
+    reply.onTV=true;
     s.done.set(msg.rid,reply);return reply;
   }
   if(msg.chunk){
@@ -4236,6 +4290,7 @@ async function poll493(s){
   try{
     const r=await s.plugin.next();
     if(r.id){
+      s.activeUntil=Date.now()+1500;
       let payload='';
       try{
         const msg=JSON.parse(await decStr(s.key,JSON.parse(r.payload)));
@@ -4245,7 +4300,7 @@ async function poll493(s){
       if(lanReady(s))await s.plugin.answer({id:r.id,payload});
     }
   }catch(_){if(s===lan493){end493();toast('Обмен завершён');}return;}
-  if(s===lan493)s.timer=setTimeout(()=>poll493(s),350);
+  if(s===lan493)s.timer=setTimeout(()=>poll493(s),Date.now()<s.activeUntil?15:300);
 }
 function connect493(){
   if(guarded493()||SEC.decoy)return;
@@ -4271,7 +4326,7 @@ function connect493(){
   }
   const plugin=NP('Lan');
   if(!plugin||!CRYPTO_OK){toast('Для запуска обмена нужен новый APK на телевизоре');return;}
-  const sh=openSheet(head('Обмен с телефоном')+'<div class="sh-b"><p>Только для доверенной домашней сети. Любой, кто отсканирует QR, сможет менять и удалять в корзину неархивные задачи и указания, перемещать карточки досок и передавать JSON для проверки на ТВ. Страница загружается по HTTP. Не показывайте код посторонним.</p><div id="qr493"></div><button class="btn primary" id="start493">Открыть доступ на 60 минут</button><button class="btn" data-close>Закрыть окно</button></div>',{small:true});
+  const sh=openSheet(head('Обмен с телефоном')+'<div class="sh-b"><p>Только для доверенной сети. QR даёт полный доступ к базе, включая ЖУПиОР, абонентов, архив и корзину. Телефон сможет заменять данные и управлять звуком ТВ. Не показывайте код посторонним.</p><div id="qr493"></div><button class="btn primary" id="start493">Открыть доступ на 60 минут</button><button class="btn" data-close>Закрыть окно</button></div>',{small:true});
   const b=$('#start493',sh),box=$('#qr493',sh);
   if(!lan493&&phone495){
     const scan=document.createElement('button');scan.className='btn';scan.textContent='Сканировать QR телевизора';
@@ -4281,13 +4336,13 @@ function connect493(){
     b.textContent='Отключить телефоны';
     box.innerHTML='<img alt="Код подключения" style="display:block;width:min(34vh,100%);margin:auto" src="data:image/png;base64,'+s.qr+'"><p>В СКиПП на телефоне нажмите «QR · ТВ» и наведите камеру на код. Закройте это окно для редактирования. Сворачивание приложения на ТВ завершает сеанс.</p>';
     s.view=box.querySelector('img');
-    $('#wifi493').textContent='Wi-Fi ●';
+    $('#wifi493').textContent='QR · ТВ ●';
   }
   if(lan493?.qr)show(lan493);
   b.onclick=async()=>{
     if(lan493){end493();closeSheet();return;}
     b.disabled=true;
-    const s=lan493={plugin,versions:new Map(),seq:0,done:new Map(),until:Date.now()+3600000};
+    const s=lan493={full51:true,plugin,versions:new Map(),seq:0,done:new Map(),until:Date.now()+3600000};
     try{
       const raw=crypto.getRandomValues(new Uint8Array(32));
       s.key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
@@ -4305,9 +4360,9 @@ function connect493(){
 const hash500='4aa8cad187d13dbca0296f98400bc3b65e206f8bd25577d1ad2a9f264efc82e4';
 const sound500={enabled:pref493('voice','on')==='on',level:Math.max(0,Math.min(100,Number(pref493('voiceVolume','85')))),clips:null,player:null,epoch:0};
 async function decode500(raw){
-  if(typeof raw!=='string'||raw.length!==2751357)throw Error('size');
+  if(typeof raw!=='string'||raw.length>16777216)throw Error('size');
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)));
-  if(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')!==hash500)throw Error('pack');
+  if(![hash500,'04e372866f4d40abf07e1630a55a81a1e4d167c87abae46d1bc26218e4d22069'].includes(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')))throw Error('pack');
   return JSON.parse(raw).clips;
 }
 function storage500(value){
@@ -4331,16 +4386,16 @@ function hush500(){
 function allowed500(){
   return NATIVE&&sound500.enabled&&sound500.level>0&&!document.hidden&&!guarded493()&&!SEC.decoy;
 }
-async function play500(id,manual=false){
+async function play500(id,manual=false,combined=''){
   if(!allowed500()||(voice495&&!manual))return;
   hush500();
   const token=sound500.epoch;
   await load500;
   if(!allowed500()||token!==sound500.epoch)return;
-  const clip=sound500.clips?.[id];
+  const clip=combined||sound500.clips?.[id];
   if(clip){
     const played=await new Promise(resolve=>{
-      const a=new Audio(),timer=setTimeout(()=>end(false),8000);
+      const a=new Audio(),timer=setTimeout(()=>end(false),combined?90000:8000);
       const end=ok=>{
         clearTimeout(timer);a.onended=a.onerror=null;a.pause();a.removeAttribute('src');
         if(sound500.player?.audio===a)sound500.player=null;
@@ -4356,6 +4411,7 @@ async function play500(id,manual=false){
   if(clip&&token===sound500.epoch&&allowed500())toast('Не удалось воспроизвести запись Сержанта');
 }
 function cue500(id){
+  if(remote495&&!['meeting','alert','overdue'].includes(id)){targetCue51(remote495,id);return;}
   if(sound500.clips&&!voice495&&!sound500.player)play500(id).catch(()=>{});
 }
 async function install500(raw){
@@ -4364,32 +4420,33 @@ async function install500(raw){
     const clips=await decode500(raw);
     if(guarded493()||SEC.decoy)return;
     await storage500(raw);sound500.clips=clips;
-    toast('Голос установлен · 26 реплик');
+    schedule51();toast('Голос установлен · '+Object.keys(clips).length+' записей');
     await play500('listen');
-  }catch(_){toast('Проверьте файл Sergeant_5.json и свободное место');}
+  }catch(_){toast('Проверьте файл Sergeant_51.json и свободное место');}
 }
 function preview500(){
   const lines=[["listen", "Сержант слушает."], ["affirm", "Так точно!"], ["understood", "Вас понял, командир."], ["created", "Задача создана."], ["saved", "Изменения сохранены."], ["rescheduled", "Срок перенесён."], ["done", "Задача выполнена."], ["cancelled", "Действие отменено."], ["repeat", "Повторите команду."], ["date_request", "Уточните дату."], ["time_request", "На какое время?"], ["delete_confirm", "Подтвердите удаление задачи."], ["read_list", "Озвучить список?"], ["calendar", "Открываю календарь."], ["tv_connected", "Телевизор подключён."], ["tv_show", "Вывожу список на экран."], ["sync", "Данные обновлены."], ["alert", "Внимание, командир!"], ["one", "Осталась одна задача."], ["two", "На сегодня две задачи."], ["five", "На завтра пять задач."], ["overdue", "Срок исполнения истёк."], ["date", "Сегодня понедельник, двадцать первое декабря."], ["clock", "Сейчас девять часов тридцать пять минут."], ["meeting", "Через десять минут начнётся совещание."], ["evening", "Командир, все задачи на сегодня выполнены."]];
-  const sheet=openSheet(head('Проверка · 26 реплик')+'<div class="sh-b"><p class="hint">Числа, дата и время — примеры произношения.</p><div class="menu">'+lines.map(([id,text],i)=>'<button type="button" data-clip="'+id+'">'+(i+1)+'. '+esc(text)+'</button>').join('')+'</div></div>',{onClose:hush500});
-  for(const btn of $$('[data-clip]',sheet))btn.onclick=()=>play500(btn.dataset.clip);
+  if(sound500.clips?.wake)lines.unshift(['sample51','Доклад на текущую минуту'],['wake','Командир, подъём!'],['confirm','Выберите задачи и подтвердите действие.'],['scheduled','Принято. Будильник установлен.'],['remind','Напоминание установлено.']);
+  const sheet=openSheet(head('Проверка голоса')+'<div class="sh-b"><p class="hint">Числа, дата и время — примеры произношения.</p><div class="menu">'+lines.map(([id,text],i)=>'<button type="button" data-clip="'+id+'">'+(i+1)+'. '+esc(text)+'</button>').join('')+'</div></div>',{onClose:hush500});
+  for(const btn of $$('[data-clip]',sheet))btn.onclick=()=>btn.dataset.clip==='sample51'?say51(report51(Date.now(),'greet')):play500(btn.dataset.clip);
 }
 function settings500(){
   if(guarded493()||SEC.decoy)return;
   const sh=openSheet(head('Сержант · голос')+'<div class="sh-b"><div class="rank495">'+badge495+'<strong id="status500"></strong></div>'+
-    '<p class="hint">Файл Sergeant_5.json устанавливается один раз. Звучат только записи Сержанта. Подробности и названия задач показаны на экране. Громкость зависит и от уровня мультимедиа устройства.</p>'+
+    '<p class="hint">Файл Sergeant_51.json устанавливается один раз. Звучат только записи Сержанта. Подробности и названия задач показаны на экране. Громкость зависит и от уровня мультимедиа устройства.</p>'+
     '<div class="btn-row"><button class="btn" id="toggle500"></button><button class="btn" id="try500">Проверить</button></div>'+
     '<p>Громкость речи · <b id="level500"></b></p><div class="btn-row"><button class="btn" id="less500">− 10</button><button class="btn" id="more500">+ 10</button></div>'+
     '<p class="hint">Напоминания озвучиваются при включённом звуке уведомлений в открытом приложении.</p>'+
     '<div class="btn-row"><button class="btn primary" id="pick500">Загрузить голос</button><button class="btn" id="erase500">Убрать голос</button></div></div>',{small:true,onClose:hush500});
   const get=id=>$('#'+id+'500',sh),s=sound500;
   function refresh(){
-    get('status').textContent=s.clips?'Голос № 2 · 26 реплик':'Без голоса · загрузите пакет';
+    get('status').textContent=s.clips?(s.clips.wake?'Сержант · 5.1':'Голос № 2 · 26 реплик'):'Без голоса · загрузите пакет';
     get('toggle').textContent='Озвучка · '+(s.enabled?'вкл':'выкл');
     get('level').textContent=s.level+'%';
-    get('try').textContent=s.clips?'Все 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
+    get('try').textContent=s.clips?'Проверить 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
   }
   refresh();load500.then(refresh);
-  get('toggle').onclick=()=>{s.enabled=!s.enabled;put493('voice',s.enabled?'on':'off');hush500();refresh();};
+  get('toggle').onclick=()=>{s.enabled=!s.enabled;put493('voice',s.enabled?'on':'off');schedule51();hush500();refresh();};
   for(const [k,d] of [['less',-10],['more',10]])get(k).onclick=()=>{
     s.level=Math.min(100,Math.max(0,s.level+d));put493('voiceVolume',String(s.level));hush500();refresh();
   };
@@ -4400,10 +4457,10 @@ function settings500(){
       if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
       if(sh.isConnected&&!guarded493())await install500(data.text);
       refresh();
-    }catch(e){if(e.code!=='CANCEL')toast('Выберите Sergeant_5.json или передайте голос с телефона');}
+    }catch(e){if(e.code!=='CANCEL')toast('Выберите Sergeant_51.json или передайте голос с телефона');}
   };
   get('erase').onclick=async()=>{
-    try{await storage500(null);hush500();s.clips=null;refresh();}catch(_){toast('Не удалось удалить голос');}
+    try{await storage500(null);hush500();s.clips=null;schedule51();refresh();}catch(_){toast('Не удалось удалить голос');}
   };
 }
 async function send500(s,b){
@@ -4420,7 +4477,7 @@ async function send500(s,b){
       if(reply.error||!reply.voice500)throw Error();
     }
     toast('На ТВ нажмите «Принять файл» и установите голос');
-  }catch(_){toast('Проверьте сеанс и версию 5.0 на ТВ');}
+  }catch(_){toast('Проверьте сеанс и версию 5.1 на ТВ');}
   finally{b.disabled=false;b.textContent='Голос на ТВ';}
 }
 function answer500(text,answer){
@@ -4439,10 +4496,511 @@ function answer500(text,answer){
   return c.type==='unknown'?'repeat':'understood';
 }
 function result501(text,answer){
-  if(['brief','day'].includes(command495(text).type)){
+  if(['brief','day','next'].includes(command495(text).type)){
     const sheet=openSheet(head('Сержант · ответ')+'<div class="sh-b"><p style="white-space:pre-wrap;overflow-wrap:anywhere"></p><button class="btn primary" data-close>Готово</button></div>',{small:true});
     $('p',sheet).textContent=answer;
   }else toast(answer);
+}
+
+// A paired phone keeps its own database separate from the TV working copy.
+let local51=null, writing51=false;
+const inTV51=()=>!!local51;
+const collections51=['tasks','journal','subs','boards','bcards','routine','trash'];
+function stamp51(prev){
+  const before=JSON.parse(prev),now=Date.now();
+  for(const k of collections51){
+    const map=new Map((before[k]||[]).map(x=>[x.id,JSON.stringify(x)]));
+    for(const x of D[k]||[])if(map.get(x.id)!==JSON.stringify(x))x.updatedAt=now;
+  }
+}
+function changed51(x){
+  const t=x.updatedAt||x.deletedAt||x.createdAt;
+  return !!t&&ymd(new Date(t))===today();
+}
+function merge51(dest,src,mode,keys){
+  if(mode==='full')return clone(src);
+  const out=clone(dest);
+  for(const k of collections51){
+    const items=(src[k]||[]).filter(x=>mode==='today'?changed51(x):keys.has(k+':'+x.id));
+    if(!items.length)continue;
+    if(items.some(x=>!x.id))throw Error('missing id');
+    const ids=new Set(items.map(x=>x.id));
+    out[k]=(out[k]||[]).filter(x=>!ids.has(x.id)).concat(clone(items));
+    const kind={tasks:'task',journal:'j',subs:'sub',bcards:'bcard',boards:'board'}[k];
+    if(kind)out.trash=out.trash.filter(x=>x.kind!==kind||!ids.has(kind==='board'?x.board?.id:x.item?.id));
+    if(k==='tasks'){
+      for(const field of ['taskStatuses','asgStatuses']){
+        for(const v of src.settings[field])if(!out.settings[field].some(y=>y.id===v.id))out.settings[field].push(clone(v));
+      }
+    }
+    if(k==='bcards')for(const card of items){
+      const board=src.boards.find(b=>b.id===card.board);
+      if(board&&!out.boards.some(b=>b.id===board.id))out.boards.push(clone(board));
+    }
+    if(k==='trash')for(const row of items){
+      const list={task:'tasks',j:'journal',sub:'subs',bcard:'bcards',board:'boards'}[row.kind];
+      const id=row.kind==='board'?row.board?.id:row.item?.id;
+      if(!id||!list||src[list].some(x=>x.id===id))continue;
+      out[list]=out[list].filter(x=>x.id!==id);
+      if(row.kind==='board'){
+        const removed=out.trash.find(x=>x.id===row.id);
+        removed.cards=removed.cards||[];
+        for(const c of out.bcards.filter(x=>x.board===id))if(!removed.cards.some(x=>x.id===c.id))removed.cards.push(c);
+        out.bcards=out.bcards.filter(x=>x.board!==id);
+      }
+    }
+  }
+  validateData(out);return out;
+}
+async function revision51(d){
+  const bytes=new TextEncoder().encode(JSON.stringify(d));
+  return b64e(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+}
+async function apply51(next,expected,backup='sync51'){
+  if(writing51||inTV51()||guarded493()||SEC.decoy||PENDING_WRITES||SETTING_INPUTS.size||STORAGE_READONLY||!STORAGE_OK)throw Error('busy');
+  validateData(next);
+  const before=D,raw=JSON.stringify(before),key=SEC.key;
+  writing51=true;
+  try{
+    if(await revision51(before)!==expected)throw Error('changed');
+    const encoded=key?JSON.stringify({enc:1,...await encStr(key,raw)}):raw;
+    if(SEC.key!==key||guarded493()||D!==before||pinRecV2()&&!key)throw Error();
+    await recoveryPutNamed(backup,encoded);
+    if(SEC.key!==key||guarded493()||JSON.stringify(D)!==raw||PENDING_WRITES)throw Error();
+    try{
+      applyLoaded(clone(next));
+      const saved=save();if(!saved)throw Error();
+      await saved;
+    }catch(e){if(!SEC.locked)D=before;throw e;}
+    HIST.undo=[];HIST.redo=[];EXT_BULK.clear();render();schedule51();
+  }finally{writing51=false;}
+}
+async function rollback51(){
+  try{
+    if(inTV51())throw Error();
+    const rec=await recoveryGet('sync51');
+    if(!rec)return toast('Копии перед обменом ещё нет');
+    const raw=JSON.parse(rec.raw);
+    const data=raw.enc?JSON.parse(await decStr(SEC.key,raw)):raw;
+    const rev=await revision51(D);
+    if(!await confirmDlg('Вернуть данные этого устройства на '+fmtDT(rec.at)+'? Текущее состояние станет копией для обратного отката.','Восстановить'))return;
+    await apply51(data,rev);toast('Копия восстановлена');
+  }catch(_){toast('Откат недоступен. Проверьте копию и блокировку.');}
+}
+async function server51(s,m,reply){
+  if(!s.full51)return {...reply,error:'access'};
+  if(m.op==='alarmStatus'){
+    const state=await NP('Duty')?.status();
+    return {...reply,ready:!!(state?.exact&&state?.notifications)};
+  }
+  if(m.op==='read'){
+    const data=JSON.stringify(D),rev=await revision51(JSON.parse(data));
+    if(data.length>8000000)return {...reply,error:'size'};
+    s.download51={rev,data};
+    return {...reply,rev,length:data.length};
+  }
+  if(m.op==='part'){
+    const f=s.download51;
+    if(!f||m.rev!==f.rev||!Number.isInteger(m.at)||m.at<0)return {...reply,error:'changed'};
+    return {...reply,data:f.data.slice(m.at,m.at+160000)};
+  }
+  if(m.op==='write'){
+    if(typeof m.data!=='string'||m.data.length>27000||!Number.isInteger(m.i)||m.i<0||m.i>=300)return {...reply,error:'size'};
+    if(m.i===0)s.write51={id:m.id,rev:m.rev,parts:[]};
+    const w=s.write51;
+    if(!w||w.id!==m.id||w.parts.length!==m.i)return {...reply,error:'order'};
+    w.parts.push(m.data);
+    if(!m.final)return reply;
+    s.write51=null;
+    if(!lanReady(s)||SHEETS.length||$('#quick')?.value)return {...reply,error:'busy'};
+    try{
+      const data=JSON.parse(w.parts.join(''));
+      const alarmChanged=JSON.stringify(data.routine)!==JSON.stringify(D.routine);
+      await apply51(data,w.rev,m.edit?'edit51':'sync51');
+      if(alarmChanged)reply.scheduled=await schedule51(true);
+      toast('Данные получены с телефона · копия сохранена');
+      return {...reply,rev:await revision51(D),savedAt:D.savedAt};
+    }catch(_){return {...reply,error:'changed'};}
+  }
+  return {...reply,error:'unknown'};
+}
+async function request51(s,body){
+  const r=await exchange495(s,{sync51:body});
+  if(r.error)throw Error(r.error);return r;
+}
+async function read51(s,track=true){
+  const r=await request51(s,{op:'read'});
+  if(!r.rev||!r.length||r.length>8000000)throw Error();
+  let raw='';
+  while(raw.length<r.length){
+    const part=await request51(s,{op:'part',rev:r.rev,at:raw.length});
+    if(!part.data)throw Error();
+    raw+=part.data;
+  }
+  const data=JSON.parse(raw);validateData(data);
+  if(await revision51(data)!==r.rev||s!==remote495)throw Error();
+  if(track)s.rev=r.rev;return data;
+}
+async function push51(s,data,rev,edit=false){
+  validateData(data);
+  const raw=JSON.stringify(data),id=uid();
+  if(raw.length>8000000||!rev)throw Error('size');
+  for(let at=0;at<raw.length;at+=27000){
+    const final=at+27000>=raw.length;
+    const r=await request51(s,{op:'write',edit,id,rev,i:at/27000,data:raw.slice(at,at+27000),final});
+    if(final){if(!r.rev)throw Error();s.rev=r.rev;s.scheduled=r.scheduled;if(r.scheduled===false)toast('Записи сохранены. Проверьте разрешения будильника на ТВ');return r.savedAt;}
+  }
+}
+function saveRemote51(){
+  const s=remote495,db=D;
+  if(!s||s.loading||!s.rev)return false;
+  s.scheduled=undefined;
+  PENDING_WRITES++;
+  return push51(s,db,s.rev,true).then(async t=>{db.savedAt=t;if(remote495===s&&D===db){const fresh=await read51(s);if(remote495===s&&D===db){D=fresh;render();}}return true;}).finally(()=>PENDING_WRITES--);
+}
+function reset51(){
+  HIST.undo=[];HIST.redo=[];EXT_BULK.clear();U.search='';U.board=null;U.subQ='';U.jFilter='all';U.tab='dash';render();
+}
+function back51(){
+  if(!local51)return;
+  D=local51;local51=null;reset51();
+}
+function disconnect51(){
+  remote495=null;back51();NP('Sergeant')?.disconnect().catch(()=>{});stop495();render();
+}
+async function switch51(s){
+  if(PENDING_WRITES||SETTING_INPUTS.size||s.loading||writing51)return toast('Дождитесь сохранения');
+  if(local51){back51();return;}
+  s.loading=true;
+  try{
+    const data=await read51(s);
+    if(PENDING_WRITES||SHEETS.length||guarded493()||s!==remote495)throw Error();
+    local51=D;D=data;reset51();
+  }catch(_){toast('Закройте окна на ТВ и проверьте соединение');}
+  finally{s.loading=false;}
+}
+function transfer51(s){
+  if(s.loading||PENDING_WRITES||SETTING_INPUTS.size||writing51)return toast('Дождитесь сохранения');
+  const tv=inTV51(),target=tv?'телефон':'ТВ',source=D;
+  const sh=openSheet(head((tv?'ТВ → Телефон':'Телефон → ТВ'))+'<div class="sh-b"><p class="hint">Копирование в одном направлении. Записи с тем же ID обновятся. Перед записью создаётся копия на принимающем устройстве.</p><div class="btn-row"><button class="btn" id="day51">Изменения за сегодня</button><button class="btn" id="full51">Заменить всю базу</button></div><h3>Выбор записей</h3><select id="type51"><option value="tasks">Задачи и указания</option><option value="journal">ЖУПиОР</option><option value="subs">Абоненты</option><option value="routine">Распорядок дня</option></select><input id="query51" type="search" aria-label="Поиск по записям" placeholder="Поиск по записям"><div id="rows51"></div></div><div class="sh-f"><button class="btn primary" id="copy51"></button></div>');
+  const keys=new Set(),type=$('#type51',sh),q=$('#query51',sh),send=$('#copy51',sh);
+  type.value=({journal:'journal',subs:'subs',routine:'routine'})[U.tab]||'tasks';
+  function draw(){
+    const k=type.value,box=$('#rows51',sh);box.textContent='';
+    for(const x of source[k]||[]){
+      const title=[x.archived?'Архив':'',x.number,x.title||x.brief||x.name,x.date||x.due,x.party].filter(Boolean).join(' · ');
+      if(!title.toLowerCase().includes(q.value.toLowerCase()))continue;
+      const key=k+':'+x.id,el=document.createElement('label');
+      el.className='pick51';el.innerHTML='<input type="checkbox" '+(keys.has(key)?'checked':'')+'><span>'+esc(title)+'</span>';
+      el.firstChild.onchange=e=>{if(e.target.checked)keys.add(key);else keys.delete(key);count();};box.append(el);
+    }
+    if(!box.children.length)box.textContent='Нет записей';count();
+  }
+  function count(){send.disabled=!keys.size;send.textContent='Отправить на '+target+' · '+keys.size;}
+  type.onchange=draw;q.oninput=draw;draw();
+  async function transfer(mode){
+    if(s.loading||source!==D||s!==remote495||PENDING_WRITES)return;
+    const original=JSON.stringify(source),origin=clone(source);
+    s.loading=true;
+    try{
+      const dest=tv?local51:await read51(s),rev=await revision51(dest);
+      if(tv&&await revision51(source)!==s.rev)throw Error();
+      if(tv&&(await request51(s,{op:'read'})).rev!==s.rev)throw Error();
+      const n=mode==='today'?collections51.reduce((v,k)=>v+(source[k]||[]).filter(changed51).length,0):keys.size;
+      if(mode!=='full'&&!n)return toast('Нет изменений для отправки');
+      const data=merge51(dest,origin,mode,keys);
+      const note=mode==='full'?'Все данные и настройки базы на принимающей стороне будут заменены. Задач в источнике — '+data.tasks.length+', записей ЖУПиОР — '+data.journal.length+'.':('Записей к передаче — '+n+'. '+(mode==='today'?'Включены изменения в корзине. ':'')+'Совпадающие записи заменятся версиями источника.');
+      if(!sh.isConnected||!await confirmDlg(note+' Отправить на '+target+'?','Подтвердить'))return;
+      if(s!==remote495||JSON.stringify(D)!==original||PENDING_WRITES||guarded493())throw Error();
+      closeSheet();
+      if(tv){back51();await apply51(data,rev);}
+      else await push51(s,data,rev);
+      toast('Данные переданы на '+target);cue500('sync');
+    }catch(_){toast('Проверьте связь и закройте окна на ТВ. Обновите данные перед повтором.');}
+    finally{s.loading=false;}
+  }
+  send.onclick=()=>transfer('selected');$('#day51',sh).onclick=()=>transfer('today');$('#full51',sh).onclick=()=>transfer('full');
+}
+function panel51(){
+  const s=remote495;
+  if(!s)return;
+  const sh=openSheet(head('Телефон и телевизор')+'<div class="sh-b"><p>Сейчас открыта база · '+(local51?'ТВ':'Телефон')+'</p><div class="btn-row"><button class="btn primary" id="switch51">'+(local51?'Открыть телефон':'Открыть ТВ')+'</button><button class="btn" id="send51">Отправить на '+(local51?'телефон':'ТВ')+'</button><button class="btn" id="update51">Обновить с ТВ</button><button class="btn" id="send500">Голос на ТВ</button><button class="btn" id="end51">Отключиться</button></div><p class="hint">Погон управляет телевизором до отключения. Закройте окно QR на ТВ. Откат доступен в настройках устройства, которое приняло данные.</p></div>',{small:true});
+  for(const [id,fn] of Object.entries({switch51:()=>switch51(s),send51:()=>transfer51(s),update51:()=>{back51();switch51(s);},end51:disconnect51})){
+    $('#'+id,sh).onclick=()=>{if(s.loading||PENDING_WRITES||writing51)return;closeSheet();fn();};
+  }
+  const b=$('#send500',sh);b.onclick=()=>send500(s,b);
+}
+function ending51(n,a,b,c){
+  return n%100>=11&&n%100<=14?c:n%10===1?a:n%10>=2&&n%10<=4?b:c;
+}
+function num51(n,f=false){
+  if(n>999)return ['more'];
+  const v=[];
+  if(n>=100){v.push(String(n-n%100));n%=100;if(!n)return v;}
+  if(n>=20){v.push(String(n-n%10));n%=10;if(!n)return v;}
+  return [...v,(f&&[1,2].includes(n)?'f':'')+n];
+}
+function date51(t){
+  const n=t.getDate();
+  const day=n>20&&n!==30?[String(n-n%10),'d'+n%10]:['d'+n];
+  return ['today',...day,'m'+(t.getMonth()+1)];
+}
+function time51(t){
+  const h=t.getHours(),m=t.getMinutes();
+  return ['time',...num51(h),ending51(h,'hour','hours','hours5'),...(m?[...num51(m,true),ending51(m,'minute','min2','min')]:['exact'])];
+}
+function metrics51(at,meeting=false){
+  const date=ymd(new Date(at)),active=D.tasks.filter(t=>!t.archived&&!isDone(t));
+  const count=active.filter(t=>t.due===date).length;
+  const late=active.filter(t=>t.due&&(t.due<date||t.due===date&&t.dueTime&&Date.parse(t.due+'T'+t.dueTime)<at)).length;
+  const events=[...(D.routine||[]).filter(x=>!x.wake&&!x.disabled),...active.filter(x=>x.due&&x.dueTime).map(t=>({title:t.title,at:Date.parse(t.due+'T'+t.dueTime)}))];
+  const next=events.filter(x=>(!meeting||/совещани/i.test(x.title))&&x.at>=at&&x.at-at<86400000).sort((a,b)=>a.at-b.at)[0];
+  const minutes=next?Math.ceil((next.at-at)/60000):0;
+  let nextWords=['none'];
+  if(next)nextWords=!minutes?['soon']:[/совещани/i.test(next.title)?'meetIn':'event',...num51(minutes,true),ending51(minutes,'min1','min2','min'),...(minutes<=30?['rush']:[])];
+  return {count,late,next,minutes,active:active.length,nextWords};
+}
+function report51(at,first){
+  const t=new Date(at),m=metrics51(at);
+  return [first,'_',...date51(t),'_',...time51(t),'_','tasks',...num51(m.count),'_','late',...num51(m.late),'_',...m.nextWords];
+}
+function siren51(){
+  const x=new Int16Array(24000*3);
+  let p=0;
+  for(let i=0;i<x.length;i++){
+    p+=Math.PI*2*(690-240*Math.cos(i*Math.PI*4/24000))/24000;
+    x[i]=13500*Math.sin(p)*Math.min(1,i/900,(x.length-i)/900);
+  }
+  return new Uint8Array(x.buffer);
+}
+function audio51(keys){
+  const clips=sound500.clips;
+  if(!clips)return '';
+  const parts=[];
+  for(const key of keys){
+    if(key==='_')parts.push(new Uint8Array(9000));
+    else if(key==='siren')parts.push(siren51());
+    else if(clips[key])parts.push(b64d(clips[key]).subarray(44));
+    else return '';
+  }
+  const bytes=parts.reduce((s,x)=>s+x.length,0);
+  const a=new Uint8Array(44+bytes);a.set(b64d(clips.listen).subarray(0,44));
+  const v=new DataView(a.buffer);v.setUint32(4,bytes+36,true);v.setUint32(40,bytes,true);
+  let i=44;for(const x of parts){a.set(x,i);i+=x.length;}
+  return b64e(a);
+}
+function say51(keys,manual=false){
+  if(!sound500.clips||!allowed500())return;
+  const data=audio51(keys);
+  if(!data)return;
+  return play500('',manual,data);
+}
+function reply51(value,answer){
+  const c=command495(value);
+  if(c.type==='alarm'||c.type==='danger'||c.type==='finish')return;
+  if(!sound500.clips?.wake)return cue500(answer500(value,answer));
+  if(c.type==='brief')return say51(['report','also',...num51(metrics51(Date.now()).active),'_','tasks',...num51(metrics51(Date.now()).count),'_','late',...num51(metrics51(Date.now()).late),'_','doneToday',...num51(D.tasks.filter(finished493).length),'_',...metrics51(Date.now()).nextWords]);
+  if(c.type==='clock')return say51(time51(new Date()));
+  if(c.type==='date')return say51(date51(new Date()));
+  if(c.type==='day'){
+    const d=addDays(today(),c.offset);
+    const count=D.tasks.filter(t=>!t.archived&&!isDone(t)&&t.due===d).length;
+    return say51([...(c.offset?[...date51(parseD(d)).slice(1),'_']:['tasks']),...num51(count)]);
+  }
+  if(c.type==='overdue'||c.type==='find')return say51([...(c.type==='overdue'?['late']:[]),...num51(D.tasks.filter(extTaskMatches).length)]);
+  if(c.type==='next')return say51(metrics51(Date.now(),c.meeting).nextWords);
+  cue500(answer500(value,answer));
+}
+function danger51(kind){
+  const text=kind==='drone'?'Беспилотная опасность':'Ракетная опасность';
+  const sh=openSheet(head('Местный сигнал')+'<div class="sh-b"><strong>'+text+'</strong><p>Сирена и объявление на этом устройстве. Это ручной сигнал. Данные служб оповещения не поступают.</p><div class="btn-row"><button class="btn danger" id="sound51">Включить сирену</button><button class="btn" data-close>Отмена</button></div></div>',{small:true,onClose:hush500});
+  $('#sound51',sh).onclick=()=>startDanger51(kind,sh);
+}
+function startDanger51(kind,sh){
+  if(!allowed500()||!sound500.clips?.[kind])return toast('Включите звук и загрузите голос 5.1');
+  if(!sh)sh=openSheet(head('Местный сигнал')+'<div class="sh-b"></div>',{small:true,onClose:hush500});
+  $('.sh-b',sh).innerHTML='<h2>'+(kind==='drone'?'Беспилотная':'Ракетная')+' опасность</h2><button class="btn danger" data-close>Остановить</button>';
+  say51(['siren',kind,'_',kind]);
+}
+function routine51(){
+  const rows=(D.routine||[]).slice().sort((a,b)=>a.at-b.at);
+  const upcoming=rows.filter(x=>x.at>Date.now()&&!x.disabled);
+  return '<div class="bar"><button class="btn primary" data-a="new51">+ Мероприятие</button><button class="btn" data-a="wake51">+ Будильник</button><button class="btn" data-a="stop51">Остановить звук</button></div>'+
+    '<p class="hint">Разовые сигналы по местному времени. Для работы в фоне разрешите уведомления и точные будильники. Громкость задаёт канал будильника Android. Для доклада используются данные последнего сохранения.</p>'+
+    '<div class="btn-row"><button class="btn" data-a="allow51">Разрешения и статус</button><button class="btn" data-a="test51">Пример доклада</button></div><h3>Предстоит · '+upcoming.length+'</h3>'+
+    (rows.length?rows.map(x=>'<button class="btn notice493" data-a="event51" data-id="'+esc(x.id)+'">'+(x.disabled?'Отключено · ':x.at<Date.now()?'Прошло · ':'')+fmtDT(x.at)+' · '+esc(x.title)+'</button>').join(''):'<p>Записей пока нет.</p>');
+}
+function parseAlarm51(q,now=new Date()){
+  let text=q.replace(/^(?:поставь |установи )?(?:будильник|разбуди(?: меня)?|напомни(?: мне)?|добавь мероприятие)\s*/,'').trim();
+  const wake=/^(?:поставь |установи )?(будильник|разбуди)/.test(q);
+  const hours='ноль час два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать восемнадцать девятнадцать двадцать'.split(' ');
+  const digits={'один':1,'одну':1,'одна':1,'две':2,'тридцать':30,'сорок':40,'пятьдесят':50};
+  hours.forEach((v,i)=>{if(i!==1)digits[v]=i;});
+  text=text.replace(/через час(?=\s|$)/,'через 1 час').replace(/через минуту(?=\s|$)/,'через 1 минуту');
+  text=text.replace(/(^|\s)((?:двадцать|тридцать|сорок|пятьдесят) [а-я]+|[а-я]+)(?=\s+(?:минут|час|утра|вечера)|$)/g,(a,sp,w)=>{
+    const parts=w.split(' ');
+    return parts.every(k=>Object.prototype.hasOwnProperty.call(digits,k))?sp+parts.reduce((n,k)=>n+digits[k],0):a;
+  });
+  const rel=text.match(/через (\d{1,4}) (минут[уы]?|час(?:а|ов)?)/);
+  const m=text.match(/(?:^|\s)(?:в |на |к )?(\d{1,2})(?:(?::|\s+час(?:а|ов)?\s+|\s+)(\d{1,2})(?:\s*минут[уы]?)?|\s*час(?:а|ов)?)?(?:\s+(утра|вечера))?(?=\s|$|,)/);
+  const t=new Date(now);
+  if(rel){t.setTime(+now+Number(rel[1])*(rel[2].startsWith('час')?3600000:60000));text=text.replace(rel[0],'');}
+  else if(m){
+    let h=Number(m[1]),min=Number(m[2]||0);
+    if(m[3]==='вечера'&&h<12)h+=12;
+    if(h>23||min>59)return null;
+    t.setHours(h,min,0,0);
+    if(text.includes('послезавтра'))t.setDate(t.getDate()+2);
+    else if(text.includes('завтра')||(+t<=+now&&!text.includes('сегодня')))t.setDate(t.getDate()+1);
+    text=text.replace(m[0],'');
+  }else return null;
+  if(+t<=+now)return null;
+  return {wake,at:+t,title:wake?'Подъём':text.replace(/послезавтра|сегодня|завтра/g,'').replace(/^[\s,.:]+|[\s,.:]+$/g,'')||'Напоминание'};
+}
+function event51(row={},wake=false){
+  const time=new Date(row.at||Date.now()+3600000);
+  const sh=openSheet(head((wake?'Будильник':'Мероприятие')+(local51?' · ТВ':''))+'<div class="sh-b"><label class="fld">Название<input id="name51" maxlength="160" value="'+esc(row.title||(wake?'Подъём':''))+'"></label><label class="fld">Дата и время<input type="datetime-local" id="at51" value="'+ymd(time)+'T'+pad(time.getHours())+':'+pad(time.getMinutes())+'"></label><label class="pick51"><input id="enable51" type="checkbox" '+(!row.disabled?'checked':'')+'>Сигнал включён</label><p class="hint">Будильник повторяет доклад до двух минут. Остановка через уведомление или распорядок дня.</p></div>'+foot({del:!!row.id}),{small:true});
+  bindFoot(sh,{onSave:async()=>{
+    const title=$('#name51',sh).value.trim(),at=Date.parse($('#at51',sh).value),disabled=!$('#enable51',sh).checked;
+    if(!title||!Number.isFinite(at)||!disabled&&at<=Date.now()){toast('Укажите название и время в будущем');return false;}
+    if(!disabled){
+      const other=D.routine.filter(x=>x.id!==row.id&&!x.disabled&&x.at>Date.now());
+      if(other.some(x=>x.at===at)){toast('На это время уже назначен сигнал. Выберите другую минуту.');return false;}
+      if(other.length>=60){toast('Установлено 60 сигналов. Сначала отключите один из них.');return false;}
+    }
+    if(!disabled&&local51&&!(await request51(remote495,{op:'alarmStatus'})).ready){
+      toast('Откройте на ТВ «Распорядок дня» → «Разрешения и статус»');return false;
+    }
+    if(!disabled&&!local51&&NP('Duty')){
+      const status=await NP('Duty').status();
+      if(!status.exact||!status.notifications){toast('Разрешите уведомления и точные будильники, затем повторите сохранение');await NP('Duty').allow();return false;}
+    }
+    const data={id:row.id||uid(),at,title,wake,disabled};
+    if(!commit(()=>{D.routine=D.routine.filter(x=>x.id!==row.id);D.routine.push(data);})||!await LAST_COMMIT_RESULT)return false;
+    if(local51?remote495?.scheduled===true:await schedule51(true)){
+      if(!disabled)cue500(wake?'scheduled':'remind');toast('Сохранено · '+fmtDT(at));
+    }
+    return true;
+  },onDelete:()=>commit(()=>{D.routine=D.routine.filter(x=>x.id!==row.id);})});
+}
+let scheduleTimer51,alarmRevision51=0;
+async function schedule51(now=false){
+  const api=NP('Duty');
+  if(!api||local51||SEC.locked||SEC.decoy||!PRIMARY_IDB_READY)return false;
+  clearTimeout(scheduleTimer51);
+  if(!now){scheduleTimer51=setTimeout(()=>schedule51(true),600);return;}
+  const revision=++alarmRevision51;
+  try{
+    await load500;
+    if(local51||SEC.locked||SEC.decoy||revision!==alarmRevision51)return false;
+    const future=(D.routine||[]).filter(x=>!x.disabled&&x.at>Date.now()).sort((a,b)=>a.at-b.at||Number(b.wake)-Number(a.wake));
+    const items=[],seen=new Set(),voice={};
+    for(const x of future){
+      if(seen.has(x.at))continue;seen.add(x.at);
+      if(items.length>=60)throw Error();
+      const keys=sound500.clips?.wake&&sound500.enabled?(x.wake?report51(x.at,'wake'):['due']):[];
+      for(const k of keys)if(k!=='_')voice[k]=sound500.clips[k];
+      items.push({at:x.at,wake:x.wake,keys});
+    }
+
+    await api.update({items,voice});return true;
+  }catch(_){toast('Проверьте разрешения и расписание сигналов · максимум 60');return false;}
+}
+function normal51(s){
+  return String(s).toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();
+}
+function matches51(tasks,query,done){
+  const skip=new Set('на по в во и для из к с от о об до у а это эту мне про же пожалуйста задачу задачи'.split(' '));
+  const terms=s=>normal51(s).split(' ').filter(x=>x&&!skip.has(x));
+  const stem=w=>w.length<5?w:w.replace(/(иями|ами|ями|ого|ему|ому|ыми|ить|ать|ять|ить|ение|ения|ой|ая|ый|ую|ом|ам|ов|ей|ы|и|а|у|е|я|ю|ь)$/,'');
+  const words=terms(query),q=normal51(query);
+  return tasks.filter(x=>!x.archived&&!done(x)).map(x=>{
+    const title=normal51(x.title),parts=terms(title);
+    let points=0;
+    for(const word of words){
+      const token=stem(word);
+      if(parts.includes(word))points+=3;
+      else if(token.length>=3&&parts.some(v=>stem(v)===token||v.startsWith(token)))points+=2;
+    }
+    const hit=q&&title.includes(q);
+    return {x,score:hit?100+points:points>=Math.max(1,words.length)?points:0};
+  }).filter(x=>x.score).sort((a,b)=>b.score-a.score).map(v=>v.x);
+}
+async function targetCue51(s,id){
+  if(!s)return cue500(id);
+  try{await exchange495(s,{cue51:id});}catch(_){toast('Нет ответа от ТВ');}
+}
+async function finish51(query,s){
+  try{
+    if(s&&s.loading)throw Error();
+    const db=s?await read51(s,false):D,rev=s?await revision51(db):null;
+    const goal=db.settings.taskStatuses.find(z=>z.done);
+    if(!goal)throw Error();
+    const found=matches51(db.tasks,query,x=>db.settings.taskStatuses.some(z=>z.id===x.status&&z.done));
+    if(!found.length){toast('Совпадений нет. Назовите другие слова из заголовка.');targetCue51(s,'repeat');return;}
+    const sh=openSheet(head('Завершить · '+(s?'ТВ':'телефон'))+'<div class="sh-b"><p class="hint">Выберите одну или несколько задач. Остальные сохранят свой статус.</p>'+
+      found.map((t,i)=>'<label class="pick51"><input type="checkbox" value="'+i+'"><span>'+esc(t.title)+'<small>'+esc([t.due,...(t.assignees||[]).map(x=>x.name)].filter(Boolean).join(' · '))+'</small></span></label>').join('')+
+      '</div><div class="sh-f"><button class="btn" data-close>Отмена</button><button class="btn primary" id="confirm51" disabled>Завершить</button></div>');
+    targetCue51(s,'confirm');
+    const btn=$('#confirm51',sh),picked=()=>$$('input:checked',sh).map(el=>found[+el.value]);
+    sh.onchange=()=>{btn.disabled=!picked().length;btn.textContent='Завершить · '+picked().length;};
+    const original=new Map(found.map(x=>[x.id,JSON.stringify(x)]));
+    btn.onclick=async()=>{
+      const rows=picked();if(!rows.length||guarded493())return;
+      btn.disabled=true;
+      try{
+        if(s){
+          const res=await exchange495(s,{finish51:rows.map(x=>x.id),rev});
+          if(!res.saved51)throw Error();
+          if(local51&&s===remote495){const fresh=await read51(s);if(local51&&s===remote495){D=fresh;HIST.undo=[];HIST.redo=[];render();}}
+        }else{
+          if(db!==D||rows.some(t=>!D.tasks.includes(t)||original.get(t.id)!==JSON.stringify(t)))throw Error();
+          if(!commit(()=>rows.forEach(x=>setOverall(x,goal.id)))||!await LAST_COMMIT_RESULT)throw Error();
+          cue500(rows.length===1?'done':'saved');
+        }
+        if(sh.isConnected)closeSheet();toast('Завершено · '+rows.length);
+      }catch(_){toast('Данные изменились или связь прервана. Проверьте список.');}
+    };
+  }catch(_){toast('Проверьте связь и наличие завершённого статуса');}
+}
+function display51(){
+  const sh=openSheet(head('Масштаб и текст')+'<div class="sh-b"><p class="hint">Действует только на этом устройстве.</p><div id="size51"></div><button class="btn" id="reset51">Исходный размер</button></div>',{small:true});
+  const box=$('#size51',sh);
+  if(NATIVE&&!phone495){
+    const button=document.createElement('button');button.className='btn';
+    const refresh=()=>button.textContent='Клавиатура · '+({auto:'системная',ru:'русская',en:'английская'})[layout493];
+    button.onclick=()=>{nextLayout();refresh();};refresh();box.after(button);
+  }
+  for(const [key,title] of [['zoom','Интерфейс'],['font','Шрифт']]){
+    const row=document.createElement('div');row.innerHTML='<h3>'+title+'</h3><div class="btn-row"><button class="btn">−</button><b></b><button class="btn">+</button></div>';
+    const set=n=>{put493(key,String(Math.min(140,Math.max(65,n))));size51();$('b',row).textContent=pref493(key,'100')+'%';};
+    $$('button',row).forEach((b,i)=>b.onclick=()=>set(Number(pref493(key,'100'))+(i?5:-5)));
+    $('b',row).textContent=pref493(key,'100')+'%';box.append(row);
+  }
+  $('#reset51',sh).onclick=()=>{for(const k of ['zoom','font'])put493(k,'100');size51();$$('b',box).forEach(x=>x.textContent='100%');};
+}
+function size51(){
+  const root=document.documentElement;
+  if(!root.style.setProperty)return;
+  for(const k of ['zoom','font']){
+    const v=Math.max(.65,Math.min(1.4,+pref493(k,'100')/100||1));
+    root.style.setProperty('--'+k+'51',String(v));
+    if(k==='zoom')root.style.zoom=String(v);
+  }
+}
+function special51(q){
+  if(/^(?:объяви |включи )?(?:беспилотная|беспилотную|ракетная|ракетную) (?:опасность|тревогу)$/.test(q))return {type:'danger',kind:q.includes('ракет')?'rocket':'drone'};
+  if(/^(?:(?:поставь |установи )?будильник|разбуди|напомни|добавь мероприятие)(?: |$)/.test(q))return {type:'alarm',q};
+  if(/^(?:что дальше|когда (?:следующее|ближайшее) (?:совещание|мероприятие)|что по распорядку|что по плану|ближайшее мероприятие|доложи распорядок)$/.test(q))return {type:'next',meeting:q.includes('совещание')};
+  if(/^(?:доложи|доложи обстановку|доклад|обстановка|доложи по задачам)$/.test(q))return {type:'brief'};
+  if(/^(сколько времени|который час|время|какое сейчас время)$/.test(q))return {type:'clock'};
+  if(/^(какое сегодня число|сегодняшняя дата|какая сегодня дата|дата)$/.test(q))return {type:'date'};
+  const m=q.match(/^(?:заверши|закрой|выполни|отметь выполненной) (?:задачу |задачи |указание |указания )?(.+)$/);
+  if(m)return {type:'finish',term:m[1]};
+  if(/^(открой|покажи|перейди) /.test(q)){
+    if(q.includes('распоряд'))return {type:'tab',tab:'routine'};
+    if(/жупиор|жуп и ор|журнал/.test(q))return {type:'tab',tab:'journal'};
+  }
 }
 
 let remote495=null,voice495=null,phone495=false;
@@ -4452,6 +5010,7 @@ function button495(){
 }
 function command495(value){
   const q=value.trim().toLowerCase().replace(/ё/g,'е').replace(/^(?:сержант[ ,]+)?(?:пожалуйста[ ,]+)?/,'').replace(/[.!?]+$/,'').replace(/\s+/g,' ');
+  const special=special51(q);if(special)return special;
   if(/^(?:открой|покажи) (?:центр )?уведомлен/.test(q))return {type:'alerts'};
   if(/^(?:открой|покажи) настройки/.test(q))return {type:'settings'};
   const edit=q.match(/^(открой|измени|заверши|удали) (?:задачу|указание) (.+)$/);
@@ -4471,6 +5030,19 @@ function command495(value){
 }
 function run495(value){
   const c=command495(value),active=D.tasks.filter(t=>!t.archived&&!isDone(t));
+  if(c.type==='finish'){finish51(c.term,null);return 'Выберите задачи для завершения.';}
+  if(c.type==='alarm'){
+    go('routine');const item=parseAlarm51(c.q);
+    if(!item){cue500('time_request');return 'Уточните время. Например, «Разбуди в 06:00».';}
+    event51(item,item.wake);return 'Проверьте время и нажмите «Сохранить».';
+  }
+  if(c.type==='danger'){danger51(c.kind);return 'Подтвердите местный сигнал';}
+  if(c.type==='next'){
+    const m=metrics51(Date.now(),c.meeting);
+    return m.next?m.next.title+' · '+fmtDT(m.next.at):'В ближайшие сутки таких мероприятий нет.';
+  }
+  if(c.type==='clock')return 'Сейчас '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  if(c.type==='date')return new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   if(c.type==='alerts'){center493();return 'Открыты уведомления.';}
   if(c.type==='settings'){openSettings();return 'Открыты настройки.';}
   if(c.type==='edit'){
@@ -4535,23 +5107,35 @@ function stop495(){
 }
 function assistant495(destination=null){
   if(guarded493()||SEC.decoy||voice495)return;
-  const v=voice495={};
+  const v=voice495={destination};
   const sh=openSheet(head(destination?'Сержант · телевизор':'Сержант · это устройство')+
     '<div class="sh-b"><div class="rank495">'+badge495+'<strong id="say495">Сержант слушает</strong></div>'+
     '<textarea id="command495" rows="2" placeholder="Произнесите или введите команду"></textarea>'+
     '<div class="btn-row"><button class="btn" id="again495">Повторить</button><button class="btn primary" id="run495">Выполнить</button></div>'+
-    '<p class="hint">«Зачитай сводку» · «Что на завтра?» · «Открой уведомления» · «Заверши задачу купить бумагу» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
+    '<p class="hint">«Разбуди в 06:00» · «Напомни через 15 минут о совещании» · «Зачитай сводку» · «Что на завтра?» · «Открой уведомления» · «Заверши задачу купить бумагу» · «Покажи просроченные указания» · «Создай задачу купить бумагу на завтра в десять утра» · «Перенеси задачу купить бумагу на пятницу»</p>'+
     '<p class="hint">Голос распознаёт служба Android. Для неё может потребоваться интернет.</p></div>',{small:true,onClose:stop495});
   const field=$('#command495',sh),label=$('#say495',sh),again=$('#again495',sh),run=$('#run495',sh);
   const alive=()=>voice495===v&&sh.isConnected&&!guarded493()&&(!destination||destination===remote495);
   async function execute(){
     if(!alive()||!field.value.trim()||v.running)return;
     const text=field.value.trim().slice(0,500);v.running=true;run.disabled=again.disabled=true;
-    if(command495(text).type==='unknown'){play500('repeat',true);label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
+    const parsed=command495(text);
+    if(destination&&parsed.type==='alarm'){
+      const item=parseAlarm51(parsed.q);
+      if(!item){targetCue51(destination,'time_request');label.textContent='Уточните время';v.running=run.disabled=again.disabled=false;return;}
+      closeSheet();
+      if(local51)back51();
+      await switch51(destination);
+      if(local51&&destination===remote495){go('routine');event51(item,item.wake);}
+      return;
+    }
+    if(parsed.type==='finish'){closeSheet();finish51(parsed.term,destination);return;}
+    if(parsed.type==='unknown'){if(destination)targetCue51(destination,'repeat');else play500('repeat',true);label.textContent='Уточните команду или исправьте текст';v.running=run.disabled=again.disabled=false;return;}
     let answer,onTV=false;
     if(destination){
       try{
-        const res=await exchange495(destination,{voice:text});
+        if(parsed.type==='danger'&&!await confirmDlg('Включить на ТВ сирену и голосовой сигнал «'+(parsed.kind==='drone'?'Беспилотная':'Ракетная')+' опасность»?','Включить')){v.running=run.disabled=again.disabled=false;return;}
+        const res=await exchange495(destination,{voice:text,confirm51:parsed.type==='danger'});
         if(!alive())return;
         if(!res.answer)throw Error();
         answer=res.answer;onTV=!!res.onTV;
@@ -4559,22 +5143,22 @@ function assistant495(destination=null){
     }
     closeSheet();
     if(!destination)answer=run495(text);
-    result501(text,answer);if(!onTV)play500(answer500(text,answer));
+    result501(text,answer);if(!destination)reply51(text,answer);
   }
   async function listen(){
     if(!alive()||v.running)return;
     run.disabled=again.disabled=true;label.textContent='Сержант слушает';
-    await play500('listen',true);
+    if(destination)await targetCue51(destination,'listen');else await play500('listen',true);
     if(!alive())return;
-    if(!sound500.clips&&!v.warned){v.warned=true;label.parentElement.insertAdjacentHTML('afterend','<p class="hint">Для озвучки загрузите Sergeant_5.json в настройках Сержанта.</p>');}
+    if(!destination&&!sound500.clips&&!v.warned){v.warned=true;label.parentElement.insertAdjacentHTML('afterend','<p class="hint">Для озвучки загрузите Sergeant_51.json в настройках Сержанта.</p>');}
     label.textContent='Говорите…';
     try{
       const r=await NP('TvTools').dictate();
       if(!sh.isConnected)return;
       field.value=r.text||'';
       if(document.hidden||guarded493())await new Promise(ok=>setTimeout(ok,450));
-      if(alive()&&field.value)await execute();else if(alive()){label.textContent='Повторите или введите команду.';play500('repeat',true);}
-    }catch(_){if(alive())play500('repeat',true);label.textContent='Нет результата. Повторите или введите команду.';}
+      if(alive()&&field.value)await execute();else if(alive()){label.textContent='Повторите или введите команду.';destination?targetCue51(destination,'repeat'):play500('repeat',true);}
+    }catch(_){if(alive())destination?targetCue51(destination,'repeat'):play500('repeat',true);label.textContent='Нет результата. Повторите или введите команду.';}
     finally{if(!v.running)run.disabled=again.disabled=false;}
   }
   again.onclick=listen;run.onclick=execute;listen();
@@ -4604,26 +5188,13 @@ async function scan495(){
     const key=await crypto.subtle.importKey('raw',Uint8Array.from(r.secret.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);
     if(guarded493())return;
     const s=remote495={key};
-    const sh=openSheet(head('Управление ТВ')+'<div class="bar495">'+button495()+'<span>Команды на ТВ</span><button class="btn sm" id="send500">Голос на ТВ</button></div><iframe title="Задачи телевизора" id="tv495"></iframe>',{onClose:()=>{
-      remote495=null;api.disconnect().catch(()=>{});stop495();
-    }});
-    $('.sg495',sh).onclick=()=>assistant495(s);
-    const send=$('#send500',sh);send.onclick=()=>send500(s,send);
-    const frame=$('#tv495',sh);
-    frame.onload=()=>{frame.contentWindow.postMessage({type:'key495',secret:r.secret},location.origin);};
-    s.frame=frame;frame.src='remote495.html';
+    try{
+      const hello=await request51(s,{op:'read'});
+      if(!hello.rev)throw Error();
+      render();panel51();targetCue51(s,'tv_connected');
+    }catch(_){disconnect51();toast('Обновите оба устройства до 5.1 и заново откройте QR · ТВ');}
   }catch(e){if(e.code!=='CANCEL')toast('Разрешите камеру и сканируйте QR-код СКиПП на ТВ');}
 }
-window.addEventListener('message',async e=>{
-  const s=remote495;
-  if(!s||e.origin!==location.origin||e.source!==s.frame?.contentWindow||e.data?.type!=='send495'||guarded493())return;
-  let payload=null;
-  try{payload=(await NP('Sergeant').exchange({payload:e.data.payload})).payload;
-    if(!s.confirmed&&payload){s.confirmed=true;cue500('tv_connected');}
-  }catch(_){}
-  if(s===remote495&&!guarded493())e.source.postMessage({type:'reply495',id:e.data.id,payload},e.origin);
-});
-
 if(NATIVE){
   NP('Sergeant')?.device().then(d=>{
     phone495=!d.tv;
