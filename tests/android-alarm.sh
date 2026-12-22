@@ -33,7 +33,11 @@ window.addEventListener('load',async()=>{
     for(let i=0;i<24000;i++)v.setInt16(44+i*2,300*Math.sin(i*Math.PI/30),true);
     const clip=btoa(String.fromCharCode.apply(null,pcm));
     await initializePrimary();load();await load500;render();
-    if(!(await window.Capacitor.Plugins.Brain.status()).llm)throw Error("JNI unavailable");console.log("DutyProbe neural engine loaded");
+    if(!(await window.Capacitor.Plugins.Brain.status()).canRead||!(await window.Capacitor.Plugins.Brain.status()).llm)throw Error("JNI unavailable");console.log("DutyProbe neural engine loaded");
+    const rendered=await window.Capacitor.Plugins.Brain.synth({text:'Проверка связи.',speed:102});
+    if(!rendered.wav.startsWith('UklG')||rendered.wav.length<12000)throw Error('Empty synthesized WAV');
+    console.log('DutyProbe neural speech '+rendered.wav.length);
+    await api.voice({wav:rendered.wav,level:50});
     const keys=new Set([...report51(Date.now(),'greet'),...report51(Date.now()+30000,'wake'),'listen','scheduled']);
     for(let i=0;i<60;i++)for(const k of [...num51(i),...num51(i,true)])keys.add(k);
     for(const k of ['minute','min2','min','exact','hour','hours','hours5'])keys.add(k);
@@ -69,10 +73,22 @@ for x in $(seq 1 100); do
   sleep 2
 done
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+# Test the production JNI pipeline with public models and two all-zero embeddings.
+# Only the disposable debug installation receives these files, never the release APK.
+mkdir -p /tmp/synth61
+curl -fsSL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-ruslan-medium.tar.bz2 -o /tmp/piper.tbz
+echo "0690b1cad01f86e8db9ba988af24898bdc1af774e23cb2e46b9c730269b6fd83  /tmp/piper.tbz" | sha256sum -c -
+tar xjf /tmp/piper.tbz --strip-components=1 -C /tmp/synth61
+curl -fsSL --retry 3 https://huggingface.co/Hinotsuba/OpenVoice-ONNX-v2/resolve/74104c72661cc678d7ef1b743f05321d1756a5b4/tone_color.onnx -o /tmp/synth61/tone_color.onnx
+echo "896195b84b0cb87a828bb8cab06577e9c024356bc9727b1a8f4174154bc0affa  /tmp/synth61/tone_color.onnx" | sha256sum -c -
+truncate -s 2048 /tmp/synth61/profile.bin
+adb shell run-as ru.skipp.app mkdir -p no_backup/assistant60/reader
+tar -C /tmp/synth61 -cf - . | adb shell -T run-as ru.skipp.app tar -xf - -C no_backup/assistant60/reader
+adb shell run-as ru.skipp.app ls -l no_backup/assistant60/reader
 adb shell input keyevent 82 || true
 adb shell am start -W -n ru.skipp.app/.MainActivity
 prefs(){ adb exec-out run-as ru.skipp.app cat shared_prefs/skipp_duty51.xml 2>/dev/null; }
-for i in $(seq 1 65);do if prefs|grep -q 'name="count" value="1"';then break;fi;sleep 1;done
+for i in $(seq 1 125);do if prefs|grep -q 'name="count" value="1"';then break;fi;sleep 1;done
 adb logcat -d |grep -E "DutyProbe|AndroidRuntime|chromium.*CONSOLE" |tail -20 || true
 prefs
 prefs|grep -q 'name="count" value="1"'

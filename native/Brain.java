@@ -42,7 +42,7 @@ public class Brain extends Plugin {
     private volatile HttpURLConnection connection;
     private volatile String stage="";
     private volatile int percent;
-    static final String[] names={"small","medium","ru"};
+    static final String[] names={"small","medium","ru","reader"};
     static final String[] urls={
         "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_M.gguf",
         "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf",
@@ -50,11 +50,11 @@ public class Brain extends Plugin {
     static final String[] hashes={
         "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
         "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
-        "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"};
-    static final long[] bytes={396705472L,1107409472L,46236750L};
+        "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4","a28279613f3f291f8e2ad874de44c9860f30bb1d20edcd043b6388994566785c"};
+    static final long[] bytes={396705472L,1107409472L,46236750L,211429529L};
     private File dir(){return new File(getContext().getNoBackupFilesDir(),"assistant60");}
     private File file(int k){return new File(dir(),names[k]);}
-    private boolean ready(int k){return k==2?new File(file(k),"am/final.mdl").isFile():file(k).length()==bytes[k];}
+    private boolean ready(int k){return k==3?new File(file(k),"profile.bin").length()==2048:k==2?new File(file(k),"am/final.mdl").isFile():file(k).length()==bytes[k];}
     private int index(PluginCall c){
         for(int i=0;i<names.length;i++)if(names[i].equals(c.getString("kind","")))return i;
         throw new IllegalArgumentException("Выберите пакет");
@@ -64,8 +64,8 @@ public class Brain extends Plugin {
         ((ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);return m;
     }
     @PluginMethod public void status(PluginCall c){
-        JSObject v=new JSObject();for(int i=0;i<3;i++)v.put(names[i],ready(i));
-        v.put("ram",memory().totalMem/1048576);v.put("free",getContext().getNoBackupFilesDir().getUsableSpace()/1048576);
+        JSObject v=new JSObject();for(int i=0;i<names.length;i++)v.put(names[i],ready(i));
+        v.put("canRead",!Duty.tv(getContext())&&Reader.available);v.put("ram",memory().totalMem/1048576);v.put("free",getContext().getNoBackupFilesDir().getUsableSpace()/1048576);
         v.put("nativeOk",loaded);v.put("llm",loaded&&Process.is64Bit());v.put("busy",busy.get());
         v.put("stage",stage);v.put("percent",percent);v.put("mic",getPermissionState("mic")==PermissionState.GRANTED);
         c.resolve(v);
@@ -110,10 +110,10 @@ public class Brain extends Plugin {
     private void install(PluginCall c,Uri uri){
         start(c,"Загрузка",()->{
             int k=index(c);check(loaded&&(k==2||Process.is64Bit()),"Для диалога нужна 64-битная версия Android");
-            check(!ready(k),"Пакет уже установлен");
+            check(k!=3||uri!=null&&Reader.available,"Выберите Sergeant_61.zip на 64-битном телефоне");check(!ready(k),"Пакет уже установлен");
             File d=dir();d.mkdirs();File tmp=new File(d,"download.part"),folder=new File(d,"ru.tmp");
             remove(tmp);remove(folder);
-            check(d.getUsableSpace()>bytes[k]+150000000L,"Недостаточно места");
+            check(d.getUsableSpace()>bytes[k]+(k==3?300000000L:150000000L),"Недостаточно места");
             try{
                 byte[] buf=new byte[131072];long total=0;
                 MessageDigest hash=MessageDigest.getInstance("SHA-256");
@@ -128,10 +128,10 @@ public class Brain extends Plugin {
                 }
                 StringBuilder hex=new StringBuilder();for(byte b:hash.digest())hex.append(String.format(java.util.Locale.US,"%02x",b&255));
                 check(total==bytes[k]&&hashes[k].equals(hex.toString()),"Размер или контрольная сумма не совпадают");
-                if(k==2){
+                if(k>=2){
                     stage="Распаковка";
                     try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(new FileInputStream(tmp)))){
-                        ZipEntry e;String prefix="vosk-model-small-ru-0.22/";
+                        ZipEntry e;String prefix=k==3?"reader/":"vosk-model-small-ru-0.22/";
                         while((e=zip.getNextEntry())!=null){
                             if(e.isDirectory())continue;
                             check(e.getName().startsWith(prefix),"Неверный архив");
@@ -146,7 +146,7 @@ public class Brain extends Plugin {
                 }
                 if(aborted)throw new IOException();
                 remove(file(k));
-                check((k==2?folder:tmp).renameTo(file(k))&&ready(k),"Не удалось сохранить модель");
+                check((k>=2?folder:tmp).renameTo(file(k))&&ready(k),"Не удалось сохранить модель");
                 percent=100;return new JSObject();
             }finally{
                 if(connection!=null)connection.disconnect();
@@ -168,11 +168,27 @@ public class Brain extends Plugin {
         install(c,uri);
     }
     @PluginMethod public void erase(PluginCall c){
-        start(c,"Удаление",()->{int k=index(c);if(loaded)freeModel();remove(file(k));check(!ready(k),"Не удалось удалить пакет");return new JSObject();});
+        start(c,"Удаление",()->{int k=index(c);if(loaded)freeModel();if(k==3&&Reader.available)Reader.release();remove(file(k));check(!ready(k),"Не удалось удалить пакет");return new JSObject();});
     }
     private void partial(byte[] bytes){
         if(aborted||request.isEmpty())return;
         JSObject v=new JSObject();v.put("id",request);v.put("text",new String(bytes,StandardCharsets.UTF_8));notifyListeners("answer",v);
+    }
+    private static long speechTurn;
+    @PluginMethod public void synth(PluginCall c){
+        start(c,"Озвучиваю",()->{
+            check(ready(3)&&Reader.available,"Установите Sergeant_61.zip");
+            String text=c.getString("text","").trim();
+            check(!text.isEmpty()&&text.length()<=160,"Нужна короткая фраза");
+            check(!memory().lowMemory,"Android сообщает о нехватке памяти");
+            if(loaded)freeModel();
+            long serial=++speechTurn;
+            try{
+                JSObject v=new JSObject();
+                v.put("wav",Reader.wav(file(3).getAbsolutePath(),text,Math.max(85,Math.min(125,c.getInt("speed",102)))/100f));
+                return v;
+            }finally{work.schedule(()->{if(serial==speechTurn)Reader.release();},45,TimeUnit.SECONDS);}
+        });
     }
     @PluginMethod public void ask(PluginCall c){
         start(c,"Ответ",()->{
@@ -181,11 +197,11 @@ public class Brain extends Plugin {
             String prompt=c.getString("prompt","");check(prompt.length()>0&&prompt.length()<9000,"Сократите запрос");
             request=c.getString("id","");
             long current=epoch.incrementAndGet();
-            reset();thinking=true;
+            if(Reader.available)Reader.release();reset();thinking=true;
             try{
                 if(aborted)throw new IOException();
                 byte[] text=generate(file(k).getAbsolutePath(),prompt.getBytes(StandardCharsets.UTF_8),
-                    Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)),256);
+                    Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)),448);
                 check(text!=null&&text.length>0,"Нет ответа. Попробуйте переформулировать");
                 JSObject result=new JSObject();result.put("text",new String(text,StandardCharsets.UTF_8));return result;
             }finally{work.schedule(()->{if(epoch.get()==current)freeModel();},90,TimeUnit.SECONDS);}
@@ -227,5 +243,5 @@ public class Brain extends Plugin {
     }
     @PluginMethod public void cancel(PluginCall c){cancelJob();c.resolve();}
     @Override protected void handleOnPause(){if(listening||thinking)cancelJob();}
-    @Override protected void handleOnDestroy(){cancelJob();if(loaded)work.execute(this::freeModel);super.handleOnDestroy();}
+    @Override protected void handleOnDestroy(){cancelJob();if(loaded)work.execute(()->{freeModel();if(Reader.available)Reader.release();});super.handleOnDestroy();}
 }

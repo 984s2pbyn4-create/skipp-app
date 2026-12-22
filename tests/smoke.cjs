@@ -49,7 +49,13 @@ for(let round=0;round<10;round++){
   if(new Set(group).size!==7||prior===group[0])throw Error('greeting order');
   prior=group[6];
 }
-console.log('Voice commands, greeting rotation and transfer passed');
+const timetable={tasks:Array.from({length:43},(_,i)=>({title:'Доклад '+i,due:today(),dueTime:'10:00',status:'open'})),routine:[],settings:{taskStatuses:[{id:'closed',done:true}]}};
+timetable.tasks.push({title:'Готово',due:today(),status:'closed'},{title:'Завтра',due:addDays(today(),1),status:'open'});
+const plan=agenda61(timetable,'Составь план на день').full;
+if(!plan.includes('Доклад 42')||plan.includes('Готово')||plan.includes('Завтра')||!plan.includes('Совпадает'))throw Error('schedule');
+if(!agenda61(timetable,'План на завтра').full.includes('Завтра'))throw Error('tomorrow');
+if(!phrases61('Брифинг в 11:15')[0].includes('11 часов 15 минут'))throw Error('spoken time');
+console.log('Schedule, speech, voice commands, greeting rotation and transfer passed');
 })();`,ctx);
 vm.runInNewContext(source+`
 for(const [cmd,result,id] of [

@@ -32,7 +32,7 @@ static string infer(const string &file,const string &prompt,int threads,int limi
     }
     const auto *v=llama_model_get_vocab(model);
     auto cp=llama_context_default_params();
-    cp.n_ctx=2048;cp.n_batch=128;cp.n_ubatch=128;
+    cp.n_ctx=4096;cp.n_batch=128;cp.n_ubatch=128;
     cp.n_threads=cp.n_threads_batch=threads;
     cp.abort_callback=[](void*){return cancelled.load();};
     vector<llama_token> ids(cp.n_ctx);
