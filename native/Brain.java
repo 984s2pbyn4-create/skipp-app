@@ -107,17 +107,19 @@ public class Brain extends Plugin {
         throw new IOException();
     }
     private static void check(boolean ok,String message){if(!ok)throw new IllegalArgumentException(message);}
-    private void install(PluginCall c,Uri uri){
+    @PluginMethod public void unpack(PluginCall c){install(c,null,true);}
+    private void install(PluginCall c,Uri uri){install(c,uri,false);}
+    private void install(PluginCall c,Uri uri,boolean bundled){
         start(c,"Загрузка",()->{
             int k=index(c);check(loaded&&(k==2||Process.is64Bit()),"Для диалога нужна 64-битная версия Android");
-            check(k!=3||uri!=null&&Reader.available,"Выберите Sergeant_61.zip на 64-битном телефоне");check(!ready(k),"Пакет уже установлен");
+            check(!bundled||k!=1,"Этот пакет не встроен");check(k!=3||(bundled||uri!=null)&&Reader.available,"Выберите Sergeant_61.zip на 64-битном телефоне");check(!ready(k),"Пакет уже установлен");
             File d=dir();d.mkdirs();File tmp=new File(d,"download.part"),folder=new File(d,"ru.tmp");
             remove(tmp);remove(folder);
             check(d.getUsableSpace()>bytes[k]+(k==3?300000000L:150000000L),"Недостаточно места");
             try{
                 byte[] buf=new byte[131072];long total=0;
                 MessageDigest hash=MessageDigest.getInstance("SHA-256");
-                try(InputStream in=uri==null?remote(k):getContext().getContentResolver().openInputStream(uri);
+                try(InputStream in=bundled?getContext().getAssets().open("offline/"+names[k]):uri==null?remote(k):getContext().getContentResolver().openInputStream(uri);
                     OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){
                     if(in==null)throw new IOException();
                     int n;while((n=in.read(buf))!=-1){

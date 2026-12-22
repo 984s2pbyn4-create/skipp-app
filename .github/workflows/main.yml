@@ -85,6 +85,27 @@ jobs:
           name: SKiPP-apk
           path: SKiPP.apk
 
+      - name: Подготовить основу для автономной установки без личных файлов
+        if: github.ref == 'refs/heads/sergeant-500-preview'
+        run: |
+          cd android
+          cp app/build.gradle /tmp/regular.gradle
+          strings=app/src/main/res/values/strings.xml
+          cp "$strings" /tmp/regular.xml
+          trap 'cp /tmp/regular.gradle app/build.gradle; cp /tmp/regular.xml "$strings"' EXIT
+          sed -i -E 's/applicationId "ru.skipp.app"/applicationId "ru.skipp.offline"/' app/build.gradle
+          grep -F 'applicationId "ru.skipp.offline"' app/build.gradle
+          sed -i 's/>СКиПП</>СКиПП Автономный</g' "$strings"
+          ./gradlew :app:assembleRelease --quiet
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../offline-base.apk
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/sergeant-500-preview'
+        with:
+          name: offline-base
+          path: offline-base.apk
+          retention-days: 3
+
       - name: Проверить фоновый будильник на Android 11
         if: github.ref == 'refs/heads/sergeant-500-preview'
         timeout-minutes: 12

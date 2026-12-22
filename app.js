@@ -3920,7 +3920,50 @@ window.addEventListener('beforeunload', e => {
   if (PENDING_WRITES > 0) { e.preventDefault(); e.returnValue = ''; }
 });
 /* ================= запуск ================= */
+const bundled63=NATIVE&&document.querySelector('meta[name="skipp-bundle"]')!==null;
+async function setup63(){
+  if(!bundled63)return;
+  const brain=NP('Brain');
+  if(pref493('mic60','')==='')put493('mic60','off');
+  if(pref493('installed63','')==='yes')return;
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#101e29;color:#f7fafb;font:17px/1.5 system-ui;padding:20px';
+  box.innerHTML='<section style="max-width:400px;width:100%"><small style="color:#9edecd">СКиПП · АВТОНОМНЫЙ</small><h2>Подготовка Сержанта</h2><p role="status">Проверяю встроенные файлы…</p><progress max="100" style="width:100%"></progress><p>Интернет не нужен. Оставьте приложение открытым.</p><div class="btn-row"></div></section>';
+  document.body.appendChild(box);
+  const label=$('p',box),bar=$('progress',box);
+  let timer;
+  try{
+    const device=await NP('Sergeant').device();
+    if(device.tv){put493('installed63','yes');return;}
+    const stat=await brain.status();
+    const jobs=(stat.llm?['small','ru','reader']:['ru']).filter(k=>!stat[k]);
+    if(jobs.length){
+      const size=jobs.reduce((n,k)=>n+({small:397,ru:100,reader:250})[k],0)+260;
+      if(stat.free*1.048576<size)throw Error('Для распаковки освободите '+size+' МБ на устройстве.');
+      for(const [i,k] of jobs.entries()){
+        const name={small:'Подготовка диалога',ru:'Русская диктовка',reader:'Голос Сержанта'}[k];
+        label.textContent=name+' · '+(i+1)+' из '+jobs.length;
+        bar.value=i*100/jobs.length;
+        timer=setInterval(async()=>{try{const s=await brain.status();if(s.busy)bar.value=(i*100+s.percent)/jobs.length;}catch(_){}},500);
+        try{await brain.unpack({kind:k});}finally{clearInterval(timer);}
+      }
+    }
+    const ready=await brain.status();
+    if(!ready.ru||(ready.llm&&(!ready.small||!ready.reader)))throw Error('Установка прервалась.');
+    if(ready.small)put493('model60','small');
+    if(ready.reader)put493('reader61','on');
+    put493('mic60','local');put493('installed63','yes');
+  }catch(e){
+    label.textContent=e.message||'Не удалось подготовить модели.';
+    bar.remove();
+    $$('p',box)[1].textContent='Повторите попытку сейчас или при следующем запуске. Задачи доступны без голосовых моделей.';
+    $('.btn-row',box).innerHTML='<button class="btn primary">Повторить</button><button class="btn">Открыть задачи</button>';
+    await new Promise(resolve=>{const [retry,skip]=$$('button',box);retry.onclick=()=>location.reload();skip.onclick=()=>resolve();});
+  }finally{clearInterval(timer);box.remove();}
+}
+
 async function startApp(){
+  await setup63();
   size51();await initializePrimary();
   load();
   if (!STORAGE_READONLY && !SEC.locked && LAST_RAW) recoveryGet().then(snap => { if (!snap) recoveryQueue(LAST_RAW); }).catch(() => {});
@@ -4427,7 +4470,10 @@ function storage500(value){
     };
   });
 }
-const load500=NATIVE?storage500().then(async raw=>{if(raw)sound500.clips=await decode500(raw);}).catch(()=>{}):Promise.resolve();
+const load500=NATIVE?storage500().catch(()=>null).then(async raw=>{
+  if(!raw&&bundled63)raw=await (await fetch('./voice63.json',{cache:'no-store'})).text();
+  if(raw)sound500.clips=await decode500(raw);
+}).catch(()=>{}):Promise.resolve();
 const ready511=['Да, командир!','На приёме, командир!','На связи!','Жду ваших указаний.','Слушаю вас, командир.','Сержант на связи.'];
 let bag511=[],last511='';
 function greeting511(){
@@ -4524,6 +4570,10 @@ function settings500(){
     get('toggle').textContent='Озвучка · '+(s.enabled?'вкл':'выкл');
     get('level').textContent=s.level+'%';
     get('try').textContent=s.clips?'Прослушать реплики':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
+  }
+  if(bundled63){
+    get('erase').style.display=get('pick').style.display='none';
+    $('.hint',sh).textContent='140 реплик уже встроены. Персональный голос хранится в самом приложении.';
   }
   refresh();load500.then(refresh);
   get('toggle').onclick=()=>{s.enabled=!s.enabled;put493('voice',s.enabled?'on':'off');schedule51();hush500();refresh();};
@@ -5270,12 +5320,17 @@ function mic60(){return pref493('mic60','android');}
 function settings60(){
   const b=NP('Brain');if(!phone495||!b||guarded493()||SEC.decoy)return;
   let timer,last='',doing=false;
-  const sh=openSheet(head('Локальный ИИ')+'<div class="sh-b ai60"><p id="spec60">Проверяю устройство…</p><div id="packs60"></div><p role="status" id="progress60"></p><button class="btn" id="abort60" hidden>Остановить</button><p class="hint">Для диалога нужна одна модель Qwen3. Vosk распознаёт речь без интернета. Пакеты хранятся на телефоне. Загрузка с Hugging Face и Alpha Cephei требует интернета. Можно выбрать исходный GGUF или ZIP из файла.</p><p class="hint">Для синтеза выберите Sergeant_61.zip целиком. Требуется 520 МБ на установку. Для приветствий и будильника сохраните пакет Sergeant_511.json в разделе «Сержант».</p></div><div class="sh-f"><button class="btn primary" id="chat60">Начать диалог</button></div>',{onClose:()=>{clearInterval(timer);stop61();}});
+  const sh=openSheet(head(bundled63?'Локальный ИИ · Автономный':'Локальный ИИ')+'<div class="sh-b ai60"><p id="spec60">Проверяю устройство…</p><div id="packs60"></div><p role="status" id="progress60"></p><button class="btn" id="abort60" hidden>Остановить</button><p class="hint">Для диалога нужна одна модель Qwen3. Vosk распознаёт речь без интернета. Пакеты хранятся на телефоне. Загрузка с Hugging Face и Alpha Cephei требует интернета. Можно выбрать исходный GGUF или ZIP из файла.</p><p class="hint">Для синтеза выберите Sergeant_61.zip целиком. Требуется 520 МБ на установку. Для приветствий и будильника сохраните пакет Sergeant_511.json в разделе «Сержант».</p></div><div class="sh-f"><button class="btn primary" id="chat60">Начать диалог</button></div>',{onClose:()=>{clearInterval(timer);stop61();}});
+  if(bundled63){
+    const hints=$$('.hint',sh);
+    if(hints[0])hints[0].textContent='Русская речь, голос и Qwen3 0.6B встроены в приложение. После удаления их можно восстановить без сети. Qwen3 1.7B — дополнительная модель.';
+    if(hints[1])hints[1].remove();
+  }
   const packs=$('#packs60',sh),progress=$('#progress60',sh),abort=$('#abort60',sh),chat=$('#chat60',sh);
   async function refresh(){
     try{
       const s=await b.status();if(!sh.isConnected)return;
-      const best=s.ram>=5500?'medium':'small';
+      const best=!bundled63&&s.ram>=5500?'medium':'small';
       $('#spec60',sh).textContent='ОЗУ '+(s.ram/1024).toFixed(1)+' ГБ · свободно на диске '+(s.free/1024).toFixed(1)+' ГБ. '+(s.llm?'Для начала рекомендую '+models60[best]+'.':s.nativeOk?'На этом устройстве доступна только диктовка. Для диалога нужен 64-битный процесс.':'Движок не загрузился.');
       abort.hidden=!s.busy;abort.style.display=s.busy?'':'none';
       if(s.busy)progress.textContent=s.stage+' '+(s.percent?s.percent+'%':'');
@@ -5288,7 +5343,7 @@ function settings60(){
         const active=k==='reader'?enabled61():k==='ru'?mic60()==='local':selected60()===k;
         const btn=(act,t)=>'<button class="btn sm" data-kind="'+k+'" data-act="'+act+'" '+(s.busy?'disabled':'')+'>'+t+'</button>';
         return '<section><b>'+models60[k]+'</b><div class="btn-row">'+
-          ((k==='reader'?s.canRead:k==='ru'?s.nativeOk:s.llm)?s[k]?(active?'<strong>Выбрано</strong>':btn('use','Выбрать'))+btn('erase','Удалить'):(k==='reader'?'':btn('download','Скачать'))+btn('pick','Из файла'):'Недоступно')+'</div></section>';
+          ((k==='reader'?s.canRead:k==='ru'?s.nativeOk:s.llm)?s[k]?(active?'<strong>Выбрано</strong>':btn('use','Выбрать'))+btn('erase','Удалить'):bundled63&&k!=='medium'?btn('unpack','Восстановить из APK'):(k==='reader'?'':btn('download','Скачать'))+btn('pick','Из файла'):'Недоступно')+'</div></section>';
       }).join('')+'<label>Ввод команд<select id="mic60"><option value="off">Только текст</option>'+(s.ru?'<option value="local">Vosk · без сети</option>':'')+'<option value="android">Android · возможна передача речи в сеть</option></select></label>';
       if(s.reader&&s.canRead){
         packs.insertAdjacentHTML('beforeend','<label>Синтез речи<select id="auto61"><option value="on">Читать ответы автоматически</option><option value="manual">По кнопке «Озвучить»</option></select></label><label>Голос для ответов<select id="quick62"><option value="0">Сержант · привычный тембр</option><option value="1">Быстрый · другой мужской голос</option></select></label><label>Темп речи<select id="pace61"><option value="90">Медленно</option><option value="102">Обычно</option><option value="117">Бодро</option></select></label><button class="btn" id="try61">Проверить синтез</button>');
