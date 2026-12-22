@@ -23,6 +23,48 @@ import java.util.concurrent.ExecutorService;
 
 @CapacitorPlugin(name="Duty",permissions={@Permission(alias="notifyDuty",strings={"android.permission.POST_NOTIFICATIONS"})})
 public class Duty extends Plugin {
+    // Use Android's media decoder independently of WebView autoplay policies.
+    private MediaPlayer speech;
+    private PluginCall speechCall;
+    private Runnable deadline;
+    private void endSpeech(boolean ok){
+        if(deadline!=null){timer.removeCallbacks(deadline);deadline=null;}
+        MediaPlayer player=speech;speech=null;
+        if(player!=null)player.release();
+        PluginCall call=speechCall;speechCall=null;
+        if(call!=null){if(ok)call.resolve();else call.reject("Сбой воспроизведения");}
+    }
+    @PluginMethod public void silence(PluginCall call){
+        timer.post(()->{endSpeech(true);call.resolve();});
+    }
+    @Override protected void handleOnDestroy(){timer.post(()->endSpeech(true));super.handleOnDestroy();}
+    @PluginMethod public void voice(PluginCall call){
+        String data=call.getString("wav","");
+        if(data.length()<64||data.length()>5000000){call.reject("Неверная запись");return;}
+        int volume=Math.max(0,Math.min(100,call.getInt("level",85)));
+        timer.post(()->{
+            endSpeech(true);speechCall=call;
+            File f=null;
+            try{
+                f=File.createTempFile("sgt",".wav",getContext().getCacheDir());
+                try(FileOutputStream file=new FileOutputStream(f)){file.write(Base64.decode(data,Base64.DEFAULT));}
+                MediaPlayer mp=speech=new MediaPlayer();
+                mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                try(FileInputStream in=new FileInputStream(f)){mp.setDataSource(in.getFD());}
+                mp.setVolume(volume/100f,volume/100f);
+                mp.setOnCompletionListener(x->{if(speech==x)endSpeech(true);});
+                mp.setOnErrorListener((x,a,b)->{if(speech==x)endSpeech(false);return true;});
+                mp.setOnPreparedListener(x->{
+                    if(speech!=x)return;
+                    try{x.start();}catch(RuntimeException e){endSpeech(false);}
+                });
+                deadline=()->{if(mp==speech)endSpeech(false);};
+                timer.postDelayed(deadline,Math.min(90000,6000+data.length()/60));
+                mp.prepareAsync();
+            }catch(Exception e){endSpeech(false);}
+            finally{if(f!=null)f.delete();}
+        });
+    }
     static final String CHANNEL="skipp_duty_51";
     static final int FLAGS=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
     static final ExecutorService queue=Executors.newSingleThreadExecutor();
@@ -59,6 +101,8 @@ public class Duty extends Plugin {
         }
         AudioManager am=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);
         int stream=tv(c)?AudioManager.STREAM_MUSIC:AudioManager.STREAM_ALARM;
+        v.put("fired",p.getLong("fired",0));
+        v.put("media",am.getStreamVolume(AudioManager.STREAM_MUSIC));
         v.put("volume",am.getStreamVolume(stream));v.put("max",am.getStreamMaxVolume(stream));v.put("tv",tv(c));
         v.put("count",n);v.put("next",next);v.put("last",p.getString("last",""));v.put("lastTime",p.getLong("lastTime",0));call.resolve(v);
     }
@@ -164,8 +208,11 @@ public class Duty extends Plugin {
                 int previous=p.getInt("base",0);
                 if(!ed.commit())throw new IOException();
                 timer.removeCallbacksAndMessages(timerGroup);
-                for(int i=previous;i<previous+old;i++){manager(c).cancel(intent(c,i,0));file(c,i).delete();}
                 for(int i=base;i<base+list.length();i++)arm(c,i,p.getLong("t"+i,0));
+                for(int i=previous;i<previous+old;i++){
+                    try{manager(c).cancel(intent(c,i,0));}catch(RuntimeException ignored){}
+                    file(c,i).delete();
+                }
                 status(call);
             }catch(Exception e){state(c,"Ошибка постановки · "+e.getClass().getSimpleName());call.reject("Будильники не обновлены. Проверьте разрешения.");}
         });
@@ -232,7 +279,8 @@ public class Duty extends Plugin {
             try{
                 mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(tv(this)?AudioAttributes.USAGE_MEDIA:AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                 mp.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
-                if(fallback||!f.isFile()){
+                if(!f.isFile()&&!fallback){backup();return;}
+                if(fallback){
                     Uri uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
                     if(uri==null)uri=Settings.System.DEFAULT_NOTIFICATION_URI;
                     mp.setDataSource(this,uri);

@@ -699,3 +699,11 @@ main .notice493{display:flex;width:100%;text-align:left;justify-content:flex-sta
  .tile[data-stat="overdue"] span{white-space:nowrap}
  .side .nav button span:not(.cnt){font-size:min(calc(16px * var(--font51,1)),19px)}
 }
+.hero .late512,.sec-h.bad h2,.tile[data-stat="overdue"] span,.sk-stat[data-stat="overdue"] .sk-stat-label,.ski-stat-2 .ski-stat-label{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+@media(min-width:951px){
+ .side>.nav{display:flex;flex-direction:column;flex:none;overflow:visible;height:auto;max-height:none}
+ .side>.nav>[data-a="settings"]{position:static;flex:none;margin:0 0 6px;min-height:44px;white-space:nowrap}
+ .side>.nav>button{scroll-margin-block:5px}
+ .side .brand{flex:none}
+ .side{scrollbar-width:thin}
+}

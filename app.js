@@ -1,4 +1,4 @@
-/* СКиП v5.1.1 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
+/* СКиП v5.1.2 Safety — на базе 4.9.1; локальные данные и PIN формата v2 совместимы. */
 (function(){
 'use strict';
 
@@ -107,7 +107,7 @@ const isSentStatus = id => /отправ|доведен/i.test(tStatus(id).name)
 const prName = id => (PRIORITIES.find(p => p.id === id) || PRIORITIES[1]).name;
 
 /* ================= хранилище на устройстве ================= */
-const SKIPP_VERSION='5.1.1';
+const SKIPP_VERSION='5.1.2';
 const KEY = 'skipp_offline_v2';
 const DASH_DEFAULT = ['tiles','od','bn','im','rm','statuses','load'];
 let STORAGE_OK = true;
@@ -933,8 +933,8 @@ function countBadge(id){
 function sideHtml(){
   const btn = s => { const c = countBadge(s.id); return '<button type="button" data-a="tab" data-tab="'+s.id+'" class="'+(U.tab === s.id ? 'on' : '')+'"'+(U.tab === s.id ? ' aria-current="page"' : '')+'>'+ic(s.icon, 20)+'<span>'+s.title+'</span>'+(c && c.n ? '<span class="cnt'+(c.bad ? ' bad' : '')+'">'+c.n+'</span>' : '')+'</button>'; };
   return '<div class="brand"><img class="mark-img" src="icon-512.png" alt="Эмблема СКиП" width="120" height="120"></div>'
-    + '<nav class="nav" aria-label="Разделы">' + SECTIONS.slice(0, 4).map(btn).join('') + '<div class="nav-sep"></div>' + SECTIONS.slice(4).map(btn).join('') + '</nav>'
-    + '<div class="grow"></div><nav class="nav"><button type="button" data-a="settings">'+ic('gear', 20)+'<span>Настройки</span></button></nav>';
+    + '<nav class="nav" aria-label="Разделы">' + SECTIONS.slice(0, 4).map(btn).join('') + '<div class="nav-sep"></div>' + SECTIONS.slice(4).map(btn).join('')
+    + '<div class="nav-sep"></div><button type="button" data-a="settings">'+ic('gear', 20)+'<span>Настройки</span></button></nav>';
 }
 function tabbarHtml(){
   const inMore = !TABBAR.includes(U.tab);
@@ -1182,7 +1182,7 @@ function viewDash(){
   else {
     line = act.length + ' ' + plural(act.length, 'задача', 'задачи', 'задач') + ' в работе';
     const p = [];
-    if (od) p.push('<span class="bad">' + od + ' ' + plural(od, 'просрочена', 'просрочены', 'просрочено') + '</span>');
+    if (od) p.push('<span class="bad late512">' + od + ' ' + plural(od, 'просрочена', 'просрочены', 'просрочено') + '</span>');
     if (td) p.push('<span class="warn">у ' + td + ' срок сегодня</span>');
     line += p.length ? ': ' + p.join(', ') + '.' : '. Просрочек нет.';
   }
@@ -1568,7 +1568,7 @@ function viewAnalytics2(){
   const max=Math.max(1,...report.groups.map(g=>g.count));
   const maxDaily=Math.max(1,...report.bins.map(b=>b.count));
   const loadMax=Math.max(1,...report.assignees.map(a=>a.count));
-  return '<div class="ext-panel"><h2>Аналитика задач</h2><label class="ext-label" for="ext-period">Период выполнения</label><select id="ext-period" class="ext-period">'+[[7,'7 дней'],[30,'30 дней'],[90,'90 дней']].map(([n,label])=>'<option value="'+n+'"'+(report.days===n?' selected':'')+'>'+label+'</option>').join('')+'</select><p class="hint">Период применяется к завершениям; активные и просроченные задачи показаны на сегодня.</p></div>'
+  return '<div class="ext-panel"><h2>Аналитика задач</h2><label class="ext-label" for="ext-period">Период выполнения</label><select id="ext-period" class="ext-period">'+[[7,'7 дней'],[30,'30 дней'],[90,'90 дней']].map(([n,label])=>'<option value="'+n+'"'+(report.days===n?' selected':'')+'>'+label+'</option>').join('')+'</select><p class="hint">Период применяется к завершениям; активные и просроченные задачи показаны на сегодня.</p></div>'
     +'<div class="ext-metrics">'+[['Всего задач',D.tasks.length],['Активные',report.active],['Просроченные',report.overdue],['Завершено за '+report.days+' дней',report.completed]].map(x=>'<div class="ext-metric"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join('')+'</div>'
     +'<section class="sec"><div class="sec-h"><h2>Динамика завершений</h2></div><div class="ext-panel"><div class="ext-chart" role="img" aria-label="Завершено задач за период: '+report.completed+'">'+report.bins.map(b=>'<div class="ext-chart-col" title="'+b.day+': '+b.count+'"><i style="height:'+(b.count?Math.max(5,100*b.count/maxDaily):0)+'%"></i></div>').join('')+'</div><div class="ext-chart-axis"><span>'+esc(fmtDateShort(report.bins[0].day))+'</span><span>'+esc(fmtDateShort(report.bins[report.bins.length-1].day))+'</span></div></div></section>'
     +'<section class="sec"><div class="sec-h"><h2>Распределение по статусам</h2></div><div class="ext-panel">'+report.groups.map(g=>'<div class="ext-stat"><span>'+esc(g.label)+'</span><div class="ext-track"><i style="width:'+(100*g.count/max)+'%;background:'+esc(g.color||'#56688A')+'"></i></div><b>'+g.count+'</b></div>').join('')+'</div></section>'
@@ -3278,10 +3278,15 @@ async function cachedSplashBlob(path){
 let SKIPP_FORCE_CLOSE_SPLASH=null;
 async function intro511(){
   await load500;
+  if(document.hidden)await new Promise(ok=>{const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',finish);ok();};const timer=setTimeout(finish,3500);document.addEventListener('visibilitychange',finish);});
   if(guarded493()||SEC.decoy||voice495||document.hidden)return;
   if(!sound500.clips?.greet)return toast('Для доклада загрузите Sergeant_511.json в настройках Сержанта');
   if(!sound500.enabled||!sound500.level)return toast('Озвучка Сержанта отключена');
-  try{await say51(report51(Date.now(),'greet'));}
+  try{
+    const api=NP('Duty');
+    if(api&&(await api.status()).media===0)return toast('Громкость мультимедиа на нуле');
+    if(!guarded493()&&!voice495)await say51(report51(Date.now(),'greet'));
+  }
   catch(_){toast('Доклад недоступен. Проверьте голос в настройках Сержанта');}
 }
 function showSplash(then){
@@ -3731,6 +3736,7 @@ async function handle(a, el){
     case 'event51':{const row=D.routine.find(x=>x.id===id);if(row)event51(row,row.wake);break;}
     case 'stop51':hush500();if(local51)await exchange495(remote495,{cue51:'stop'}).catch(()=>toast('Нет связи'));else NP('Duty')?.stop();break;
     case 'test51':if(local51)await exchange495(remote495,{cue51:'test'}).catch(()=>toast('Нет связи'));else if(sound500.clips?.wake)say51(report51(Date.now(),'wake'));else toast('Загрузите голос 5.1');break;
+    case 'intro512':await intro511();break;
     case 'try511':{
       if(local51)return toast('Запустите проверку на самом телевизоре');
       const api=NP('Duty');if(!api)return toast('Требуется Android');
@@ -3749,7 +3755,8 @@ async function handle(a, el){
       const api=NP('Duty');if(local51||!api){toast('Проверьте разрешения на самом устройстве Android');break;}
       const opt=await api.status();
       if(!opt.exact||!opt.notifications)await api.allow();
-      else {await schedule51(true);await alarmStatus511(api,'Состояние будильника');}
+      else await schedule51(true);
+      if(!guarded493())await alarmStatus511(api,'Состояние будильника');
       break;
     }
     case 'sg495': assistant495(remote495);break;
@@ -4001,7 +4008,7 @@ if(!NATIVE && 'serviceWorker' in navigator && (location.protocol==='https:' || l
     }else if(d.type==='SKIPP_OFFLINE_ERROR')showOfflineNotice(d.message||'Ошибка сохранения файлов','error');
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=511').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=512').then(reg=>{
       if(reg.installing)showOfflineNotice('Сохраняю приложение и медиатеку для автономной работы…');
       else offlineCacheState().then(s=>{if(!s.requiredReady)showOfflineNotice('Офлайн-копия неполная. Подключите интернет и обновите приложение.','error');});
     }).catch(async err=>{
@@ -4083,6 +4090,15 @@ function nav493(e){
   const root=$$('.lock-screen,.ov,.ski-splash,.tour').pop()||document;
   const items=$$('button:not(:disabled),[data-open],input:not(:disabled),select,textarea,[tabindex="0"]',root).filter(x=>x.getClientRects().length&&getComputedStyle(x).visibility==='visible'&&!x.closest('[hidden]'));
   const r=a.getBoundingClientRect(),horizontal=/Right|Left/.test(key),dir=/Right|Down/.test(key)?1:-1;
+  if(!horizontal&&a.closest?.('.side')&&root===document){
+    const column=items.filter(x=>x.closest('.side')),index=column.indexOf(a);
+    if(index>=0){
+      e.preventDefault();
+      const next=column[index+dir];
+      if(next){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'});}
+      return;
+    }
+  }
   const hasFocus=items.includes(a);let best=null,score=Infinity;
   for(const x of items){
     if(x===a)continue;
@@ -4431,6 +4447,17 @@ async function play500(id,manual=false,combined=''){
   if(!allowed500()||token!==sound500.epoch)return;
   const clip=combined||sound500.clips?.[id];
   if(clip){
+    const native=NP('Duty');
+    if(native&&typeof native.voice==='function'){
+      const player={stop:()=>{native.silence().catch(()=>{});}};
+      sound500.player=player;
+      try{
+        await native.voice({wav:clip,level:Math.round(sound500.level)});
+        return;
+      }catch(_){
+        if(!allowed500()||token!==sound500.epoch)return;
+      }finally{if(sound500.player===player)sound500.player=null;}
+    }
     const played=await new Promise(resolve=>{
       let url='';
       const a=new Audio(),timer=setTimeout(()=>end(false),combined?90000:8000);
@@ -4474,7 +4501,7 @@ function preview500(){
 }
 function settings500(){
   if(guarded493()||SEC.decoy)return;
-  const sh=openSheet(head('Сержант · голос')+'<div class="sh-b"><div class="rank495">'+badge495+'<strong id="status500"></strong></div>'+
+  const sh=openSheet(head('Сержант · голос · '+SKIPP_VERSION)+'<div class="sh-b"><div class="rank495">'+badge495+'<strong id="status500"></strong></div>'+
     '<p class="hint">Файл Sergeant_511.json устанавливается один раз. Звучат только записи Сержанта. Подробности и названия задач показаны на экране. Громкость зависит и от уровня мультимедиа устройства.</p>'+
     '<div class="btn-row"><button class="btn" id="toggle500"></button><button class="btn" id="try500">Проверить</button></div>'+
     '<p>Громкость речи · <b id="level500"></b></p><div class="btn-row"><button class="btn" id="less500">− 10</button><button class="btn" id="more500">+ 10</button></div>'+
@@ -4482,10 +4509,10 @@ function settings500(){
     '<div class="btn-row"><button class="btn primary" id="pick500">Загрузить голос</button><button class="btn" id="erase500">Убрать голос</button></div></div>',{small:true,onClose:hush500});
   const get=id=>$('#'+id+'500',sh),s=sound500;
   function refresh(){
-    get('status').textContent=s.clips?(s.clips.ready1?'Сержант · 5.1.1 · 140 записей':s.clips.wake?'Сержант · 5.1 · обновите голос':'Голос № 2 · 26 реплик'):'Без голоса · загрузите пакет';
+    get('status').textContent=s.clips?(s.clips.ready1?'Сержант · 140 записей':s.clips.wake?'Сержант · 5.1 · обновите голос':'Голос № 2 · 26 реплик'):'Без голоса · загрузите пакет';
     get('toggle').textContent='Озвучка · '+(s.enabled?'вкл':'выкл');
     get('level').textContent=s.level+'%';
-    get('try').textContent=s.clips?'Проверить 26 реплик':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
+    get('try').textContent=s.clips?'Прослушать реплики':'Проверить';get('erase').disabled=!s.clips;get('try').disabled=!s.enabled||!s.level||!s.clips;
   }
   refresh();load500.then(refresh);
   get('toggle').onclick=()=>{s.enabled=!s.enabled;put493('voice',s.enabled?'on':'off');schedule51();hush500();refresh();};
@@ -4880,7 +4907,13 @@ function startDanger51(kind,sh){
 async function alarmStatus511(api,title){
   const v=await api.status();
   const clock=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  const info=['Сигналов в Android · '+v.count,
+  const info=['СКиПП '+SKIPP_VERSION+' · сигналов в Android · '+v.count,
+    v.exact?'Точные будильники разрешены':'Точные будильники отключены',
+    v.notifications?'Уведомления разрешены':'Уведомления отключены',
+    'Голосовой пакет · '+Object.keys(sound500.clips||{}).length+' записей',
+    'Заставка · '+(D.settings.splash===false?'выключена':D.settings.splashMode==='daily'?'раз в сутки':'каждый запуск'),
+    'Доклад при запуске · '+(D.settings.splashRadio===false?'выключен':'включён'),
+    'Мультимедиа · '+(v.media??'—'),
     v.next?'Следующий · '+new Date(v.next).toLocaleDateString('ru-RU')+' в '+clock(v.next):'Ближайших сигналов нет',
     'Громкость '+(v.tv?'мультимедиа':'будильника')+' · '+v.volume+' из '+v.max,
     v.volume===0?'Прибавьте громкость на устройстве':'',
@@ -4893,7 +4926,7 @@ function routine51(){
   const upcoming=rows.filter(x=>x.at>Date.now()&&!x.disabled);
   return '<div class="bar"><button class="btn primary" data-a="new51">+ Мероприятие</button><button class="btn" data-a="wake51">+ Будильник</button><button class="btn" data-a="stop51">Остановить звук</button></div>'+
     '<p class="hint">Разовые сигналы по местному времени. Для работы в фоне разрешите уведомления и точные будильники. На ТВ проверьте громкость мультимедиа, на телефоне — будильника. Для доклада используются данные последнего сохранения.</p>'+
-    '<div class="btn-row"><button class="btn" data-a="allow51">Разрешения и статус</button><button class="btn" data-a="test51">Пример доклада</button>'+(local51?'':'<button class="btn" data-a="try511">Тест через 30 секунд</button>')+'</div><h3>Предстоит · '+upcoming.length+'</h3>'+
+    '<div class="btn-row"><button class="btn" data-a="allow51">Разрешения и статус</button><button class="btn" data-a="test51">Пример доклада</button>'+(local51?'':'<button class="btn" data-a="intro512">Приветствие и доклад</button>')+''+(local51?'':'<button class="btn" data-a="try511">Тест через 30 секунд</button>')+'</div><h3>Предстоит · '+upcoming.length+'</h3>'+
     (rows.length?rows.map(x=>'<button class="btn notice493" data-a="event51" data-id="'+esc(x.id)+'">'+(x.disabled?'Отключено · ':x.at<Date.now()?'Прошло · ':'')+fmtDT(x.at)+' · '+esc(x.title)+'</button>').join(''):'<p>Записей пока нет.</p>');
 }
 function parseAlarm51(q,now=new Date()){
@@ -4953,6 +4986,29 @@ function event51(row={},wake=false){
   },onDelete:()=>commit(()=>{D.routine=D.routine.filter(x=>x.id!==row.id);})});
 }
 let scheduleTimer51,alarmRevision51=0;
+const seenWake512=new Set(),sessionStart512=Date.now();
+let checking512=false;
+async function watch512(){
+  if(checking512||local51||SEC.decoy||guarded493()||document.hidden||!D.routine?.length)return;
+  const now=Date.now();
+  const x=D.routine.find(a=>!a.disabled&&a.at>=sessionStart512&&a.at<=now-2500&&a.at>=now-45000&&!seenWake512.has(a.at));
+  if(!x)return;
+  checking512=true;
+  try{
+    const api=NP('Duty'),v=api?await api.status().catch(()=>null):null;
+    if(local51||guarded493()||SEC.decoy||document.hidden||!D.routine.includes(x)||x.disabled)return;
+    seenWake512.add(x.at);
+    if(v?.fired===x.at)return;
+    // Only while the unlocked app is visible. Android remains the background scheduler.
+    if(v&&!v.notifications)return;
+    const sh=openSheet(head(x.wake?'Командир, подъём!':'Напоминание')+
+     '<div class="sh-b"><h3>'+esc(x.title)+'</h3><p>Резервный сигнал в приложении · '+fmtDT(x.at)+'</p><button class="btn primary" data-close>Остановить</button></div>',
+     {small:true,onClose:()=>{hush500();api?.stop().catch(()=>{});}});
+    if(sound500.enabled&&sound500.clips?.wake&&sound500.level)say51(x.wake?report51(Date.now(),'wake'):['due'],true);
+    else {unlockAudio493();chime493();}
+  }finally{checking512=false;}
+}
+if(NATIVE)setInterval(()=>watch512().catch(()=>{}),1000);
 async function schedule51(now=false){
   const api=NP('Duty');
   if(!api||local51||SEC.locked||SEC.decoy||!PRIMARY_IDB_READY)return false;
@@ -4974,8 +5030,9 @@ async function schedule51(now=false){
 
     const result=await api.update({items,voice});
     if(result&&Number.isInteger(result.count)&&result.count!==items.length)throw Error('count');
+    if(result?.next&&items.length&&result.next!==items[0].at)throw Error('next');
     return true;
-  }catch(_){toast('Проверьте разрешения и расписание сигналов · максимум 60');return false;}
+  }catch(e){toast('Будильники не подтверждены Android · '+String(e?.message||'Проверьте разрешения').slice(0,100));return false;}
 }
 function normal51(s){
   return String(s).toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();

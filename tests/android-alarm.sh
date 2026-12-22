@@ -21,9 +21,8 @@ trap 'kill "$emu" || true' EXIT
 cd android
 path=app/src/debug/assets/public
 mkdir -p "$path"
-cat > "$path/index.html" <<'HTML'
-<!DOCTYPE html><html><head><title>Alarm test</title></head><body>
-<script>
+# Load the actual dashboard, the normal event editor and the same native plugin.
+cat > /tmp/probe512.js <<'PROBE'
 window.addEventListener('load',async()=>{
   try{
     const api=window.Capacitor.Plugins.Duty;console.log('DutyProbe start');
@@ -33,12 +32,35 @@ window.addEventListener('load',async()=>{
     for(const [offset,n] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(offset,n,true);
     for(let i=0;i<24000;i++)v.setInt16(44+i*2,300*Math.sin(i*Math.PI/30),true);
     const clip=btoa(String.fromCharCode.apply(null,pcm));
-    const s=await api.update({items:[{at:Date.now()+20000,wake:true,keys:['wake','_','1']}],voice:{wake:clip,1:clip}});
-    console.log('DutyProbe count '+s.count);
+    await initializePrimary();load();await load500;render();
+    const keys=new Set([...report51(Date.now(),'greet'),...report51(Date.now()+30000,'wake'),'listen','scheduled']);
+    for(let i=0;i<60;i++)for(const k of [...num51(i),...num51(i,true)])keys.add(k);
+    for(const k of ['minute','min2','min','exact','hour','hours','hours5'])keys.add(k);
+    sound500.clips=Object.fromEntries([...keys].map(k=>[k,clip]));
+    const previous=sound500.epoch;
+    await intro511();
+    if(sound500.epoch===previous)throw Error('greeting not started');
+    console.log('DutyProbe greeting finished');
+    const at=Date.now()+26000;
+    go('routine');event51({at,title:'Probe'},true);
+    document.querySelector('[data-f="save"]').click();
+    for(let i=0;i<60;i++){
+      const state=await api.status();
+      if(state.count===1&&state.next===at){console.log('DutyProbe editor persisted '+state.count);break;}
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
   }catch(e){console.error('DutyProbe error '+e);}
 });
-</script></body></html>
-HTML
+PROBE
+node - "$path" <<'NODE'
+const fs=require('fs');
+const src=fs.readFileSync('../app.js','utf8');
+const test=fs.readFileSync('/tmp/probe512.js','utf8');
+const patch=src.replace(/^startApp\(\)\.catch.*$/m,()=>test)
+ .replace('await native.voice({wav:clip,level:Math.round(sound500.level)});',x=>x+"console.log('DutyProbe native playback finished '+clip.length);");
+if(patch===src)throw Error('Missing startApp');
+fs.writeFileSync(process.argv[2]+'/app.js',patch);
+NODE
 ./gradlew :app:assembleDebug --quiet
 for x in $(seq 1 100); do
   if ! kill -0 "$emu";then tail -30 /tmp/avd.log;exit 1;fi
@@ -49,7 +71,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell input keyevent 82 || true
 adb shell am start -W -n ru.skipp.app/.MainActivity
 prefs(){ adb exec-out run-as ru.skipp.app cat shared_prefs/skipp_duty51.xml 2>/dev/null; }
-for i in $(seq 1 30);do if prefs|grep -q 'name="count" value="1"';then break;fi;sleep 1;done
+for i in $(seq 1 65);do if prefs|grep -q 'name="count" value="1"';then break;fi;sleep 1;done
 adb logcat -d |grep -E "DutyProbe|AndroidRuntime|chromium.*CONSOLE" |tail -20 || true
 prefs
 prefs|grep -q 'name="count" value="1"'
@@ -57,7 +79,8 @@ adb shell input keyevent 3
 sleep 2
 # Kill the cached process so the JavaScript page and in-memory timer cannot deliver the test.
 adb shell am kill ru.skipp.app
-sleep 23
+sleep 29
 prefs
 adb logcat -d |grep -E 'AndroidRuntime|DutyProbe|ru.skipp.app.DUTY'|tail -30 || true
 prefs|grep -q 'Доклад запущен'
+adb logcat -d |grep -q 'DutyProbe native playback finished'
