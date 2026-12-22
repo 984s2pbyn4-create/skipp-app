@@ -5372,6 +5372,8 @@ function day62(d){
 function direct62(a,q){
   const v=plain62(q),{active,scheduled,day,onDay,overdue,clashes}=a;
   const specific=/сегодня|завтра/.test(v),when=day62(day);
+  if(/^(?:с чего начать|что сначала) /.test(v)&&!/^(?:с чего начать|что сначала) (?:рабочий день|день|сегодня|завтра|из моих задач|из задач|по плану)$/.test(v))return null;
+  if(/^составь план (?!на (?:день|сегодня|завтра|послезавтра)$)/.test(v))return null;
   if(/^(?:на )?какое время (?:поставлен )?будильник|^на (?:который|какой) час .*будильник/.test(v))return direct62(a,'когда будильник');
   const caps=x=>x.charAt(0).toUpperCase()+x.slice(1);
   const count=(n,one='задача',two='задачи',many='задач')=>n+' '+ending51(n,one,two,many);

@@ -66,6 +66,7 @@ if(!tip62('Как быстро подготовиться к совещанию?
 const follow=follow62('А завтра?',[['Сколько задач сегодня?','']]);
 if(direct62(agenda61(check62,follow),follow)?.text!=='Завтра 1 задача.')throw Error('context');
 if(concise62('Планирование — это важно. Запишите цель.',false)!=='Запишите цель.')throw Error('preamble');
+if(direct62(agenda61(timetable,'С чего начать подготовку к презентации?'),'С чего начать подготовку к презентации?'))throw Error('wrong topic');
 console.log('Schedule, speech, voice commands, greeting rotation and transfer passed');
 })();`,ctx);
 vm.runInNewContext(source+`
