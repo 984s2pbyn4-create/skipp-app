@@ -5331,6 +5331,28 @@ function plain62(q){
   return q.toLowerCase().replace(/ё/g,'е').replace(/[?!.,]+/g,' ').replace(/\s+/g,' ').trim().replace(/^(?:сержант |скажи |подскажи |пожалуйста )+/,'');
 }
 let last62='';
+function follow62(q,history){
+  const next=plain62(q).match(/^(?:а )?(?:на )?(сегодня|завтра|послезавтра)$/);
+  if(!next||!history.length)return q;
+  const last=plain62(history[history.length-1][0]);
+  if(!/задач|дела|совещан|встреч|по плану|план на|расписани|что на|что у меня на/.test(last))return q;
+  return last.replace(/(?:на )?(?:сегодня|послезавтра|завтра|день)(?= |$)/g,'').trim()+' на '+next[1];
+}
+function tip62(q){
+  const v=plain62(q);
+  if(/подробн|по шагам|развернут/.test(v))return '';
+  if(/^(как (?:мне )?(?:быстро |лучше )?подготовиться к (?:совещанию|встрече|планерке)|что подготовить (?:к|на) (?:совещание|совещанию|встречу|встрече))$/.test(v))
+    return 'Сначала решите, о чём хотите договориться. Подготовьте пару цифр и главный вопрос.';
+  if(/^как (?:мне )?(?:лучше )?(?:распланировать|спланировать) (?:свой )?(?:рабочий )?день$/.test(v))
+    return 'Выберите одно главное дело на день. Оставьте между встречами хотя бы по десять минут.';
+  if(/^(?:я )?(?:так |очень )?устал[аи]?(?: что делать)?$/.test(v))
+    return 'Похоже, пора передохнуть. Давайте потом выберем одно самое важное дело.';
+  if(/^(?:я )?(?:ничего не успеваю|не знаю за что взяться|слишком много дел)$/.test(v))
+    return 'Давайте по одному делу. Что нельзя перенести на завтра?';
+  if(/^как (?:мне )?(?:быстро )?подготовить (?:краткий )?доклад$/.test(v))
+    return 'Начните с главного вывода. Затем назовите факты и скажите, какое решение нужно принять.';
+  return '';
+}
 function social62(q){
   const v=plain62(q);
   const items=/^(привет|приветствую|здравствуй|здравствуйте|добрый день|добрый вечер)$/.test(v)?['Привет! Как дела?','Рад вас слышать!','Здравствуйте, командир!']:
@@ -5381,28 +5403,29 @@ function direct62(a,q){
     const rows=onDay.filter(t=>clashes.includes(t.dueTime));
     return say(clashes.length?'В '+clashes.join(' и в ')+' дела совпадают по времени.':'Пересечений нет.',rows);
   }
-  if(/^(сколько|какие|что|есть ли|план|расписание|все |перечисли|назови|составь план|покажи|доложи|сводка|зачитай|просроч|задачи|дела|доброе утро|что нельзя|с чего начать|что сначала|утренний доклад)/.test(v)){
+  if(/^(сколько|какие|что|есть ли|план|расписание|все |перечисли|назови|прочитай|составь план|покажи|доложи|сводка|зачитай|просроч|задачи|дела|доброе утро|что нельзя|с чего начать|что сначала|утренний доклад)/.test(v)){
     const late=/просроч/.test(v),all=/все (активные )?задачи|всех задач|сколько (у меня )?(всего )?задач$/.test(v),undated=/без срока|без даты/.test(v);
     const brief=/доложи|сводк|доброе утро|утренний доклад/.test(v);
     if(/^(?:сколько|какие).*?(?:встреч|совещан)/.test(v)){
       const meetings=onDay.filter(t=>(v.includes('встреч')?/встреч/i:/совещан/i).test(name(t)));
+      if(v.startsWith('сколько'))return say((v.includes('встреч')?count(meetings.length,'встреча','встречи','встреч'):count(meetings.length,'совещание','совещания','совещаний'))+'.',meetings);
       return say(!meetings.length?'Ничего не запланировано.':meetings.map(t=>[name(t),t.dueTime?'в '+t.dueTime:''].join(' ').trim()).join('. ')+'.');
     }
-    if(!late&&!all&&!undated&&!brief&&!exact61(v)&&!(specific&&/задач|дела|дел |дел$|по плану/.test(v))&&!/по плану|с чего начать|что сначала/.test(v))return null;
+    if(!late&&!all&&!undated&&!brief&&!exact61(v)&&!(specific&&/задач|дела|дел |дел$|по плану|план на/.test(v))&&!/по плану|с чего начать|что сначала/.test(v))return null;
     if(!all&&!late&&!undated&&/как |почему|объясни|посоветуй|погода|лучше|приготовить|посмотреть|купить/.test(v))return null;
     const rows=late?(specific?overdue.filter(t=>t.due===day):overdue):undated?active.filter(t=>!t.due):all?scheduled.filter(t=>!t.event):onDay.filter(t=>!v.includes('задач')||!t.event);
     if(!rows.length)return say(late?'Просроченных задач нет.':undated?'У всех задач есть срок.':all?'Активных задач нет.':caps(when)+(v.includes('задач')?' задач нет.':' ничего не запланировано.'));
     if(late&&/^сколько/.test(v))return say(count(rows.length)+'.',rows);
     if(late)return say(rows.length===1?'Просрочена задача «'+name(rows[0])+'».':'Просрочено '+count(rows.length)+'.',rows);
+    if(/^(?:перечисли|назови|прочитай)/.test(v))return say(list(rows));
     if(undated||all||/^сколько/.test(v)){
       const n=rows.length;
       return say((undated?'Без срока ':all?'В работе ':caps(when)+' ')+(rows.some(t=>t.event)?count(n,'дело','дела','дел'):count(n))+'.',rows);
     }
     const first=rows.find(t=>t.dueTime&&!a.late(t))||rows.find(t=>t.priority==='high')||rows[0];
     const focus=(first.dueTime?(specific?'В '+first.dueTime:caps(at(first)))+' — ':'')+name(first)+'.';
-    if(/^с чего начать|^что сначала/.test(v))return say('Я бы начал с задачи «'+name(first)+'».');
+    if(/^с чего начать|^что сначала/.test(v))return say(first.event?'Сначала '+name(first)+'.':'Я бы начал с задачи «'+name(first)+'».');
     if(rows.length===1)return say(focus);
-    if(/^(?:перечисли|назови|прочитай)/.test(v))return say(list(rows));
     return say(caps(when)+' '+count(rows.length,'дело','дела','дел')+'. '+focus,rows);
   }
   return null;
@@ -5410,6 +5433,7 @@ function direct62(a,q){
 function concise62(text,detail){
   let s=String(text).replace(/^(?:конечно|разумеется|хорошо|безусловно)[!.,:]\s*/i,'').replace(/^(?:вот (?:мой )?(?:ответ|совет)|ответ)\s*[:—-]\s*/i,'').trim();
   if(detail)return s;
+  s=s.replace(/^[^.!?]{2,100} (?:— |– |- )?(?:это |очень )*(?:важно|важный вопрос|отличный вопрос|хорошая идея|хороший вопрос)[.!]\s+(?=\S)/i,'').replace(/^(?:давайте разберемся|хороший вопрос|вот что я могу предложить)[.!:]\s+/i,'');
   return s.split(/(?<=[.!?])\s+(?=[А-ЯЁA-Z0-9])/).slice(0,2).join(' ').trim();
 }
 
@@ -5582,17 +5606,17 @@ function chat60(initial='',s=null){
   async function ask(){
     if(active){stop61();busy('stop');await b.cancel();return;}
     const q=input.value.trim().slice(0,500);if(!q||!alive())return;
-    stop61();const id=uid();busy(id);input.value='';label.textContent='Готовлю ответ…';line('b',q);
+    stop61();const id=uid();busy(id);input.value='';label.textContent='Секунду…';line('b',q);
     let out,first='',finishSpeech,voice;
     const auto=enabled61()&&pref493('auto61','on')==='on';
     const rest=new Promise(ok=>{finishSpeech=ok;});
     try{
-      const greeting=social62(q);
-      const schedule=context.checked&&!greeting?agenda61(s?await read51(s,false):D,q):null;
-      const direct=greeting?{text:greeting}:schedule&&direct62(schedule,q);
+      const query=follow62(q,history),greeting=social62(q)||tip62(query);
+      const schedule=context.checked&&!greeting?agenda61(s?await read51(s,false):D,query):null;
+      const direct=greeting?{text:greeting}:schedule&&direct62(schedule,query);
       const detail=/подробн|развернут|по шагам|детально|пошагов/i.test(q);
       const related=/задач|дела|распис|график|совещан|встреч|мероприяти|план|срок|напом|приоритет|успеть|распоряд|доклад|просроч|сегодня|завтра|дальше|них|этого|этим/i.test(q);
-      const facts=related?schedule?.facts||'':'';
+      const facts=related?(schedule?.facts||'').slice(0,detail?1800:800):'';
       if(!alive()||active!==id)return;
       out=line('p','');out.scrollIntoView({block:'nearest'});
       if(enabled61()){
@@ -5601,7 +5625,7 @@ function chat60(initial='',s=null){
       if(!direct)sub=await b.addListener('answer',ev=>{
         if(!alive()||ev.id!==id||active!==id)return;
         const fragment=concise62(ev.text,detail);out.textContent=fragment;
-        if(!auto||first)return;
+        if(!auto||first||/ (?:это )?(?:важно|важный вопрос|отличный вопрос|хорошая идея|хороший вопрос)[.!](?:\s|$)/i.test(fragment))return;
         const sentence=fragment.match(/^(.{5,120}?[.!?])\s+(?=[А-ЯЁA-Z0-9])/);
         if(sentence){
           first=sentence[1];voice.hidden=false;voice.onclick=stop61;
@@ -5612,7 +5636,7 @@ function chat60(initial='',s=null){
       const r=direct||await b.ask({id,kind,detail:detail?1:0,prompt:prompt60(history,facts,q,detail)});
       if(!alive()||active!==id)return;
       if(!direct)r.text=concise62(r.text,detail)||r.text;
-      out.textContent=r.text;history.push([q,r.text]);history=history.slice(-5);
+      out.textContent=r.text;history.push([query,r.text]);history=history.slice(-5);
       label.textContent='';
       if(voice){
         voice.hidden=false;voice.onclick=()=>read61(r.text,s,voice);

@@ -62,6 +62,10 @@ for(const [q,answer] of [['Когда совещание?','Завтра в 10:0
 }
 if(phrases61('Завтра в 10:00.')[0]!=='Завтра в десять утра.')throw Error('spoken hour');
 if(concise62('Конечно! Первый. Второй. Третий.',false)!=='Первый. Второй.')throw Error('brevity');
+if(!tip62('Как быстро подготовиться к совещанию?').startsWith('Сначала'))throw Error('direct tip');
+const follow=follow62('А завтра?',[['Сколько задач сегодня?','']]);
+if(direct62(agenda61(check62,follow),follow)?.text!=='Завтра 1 задача.')throw Error('context');
+if(concise62('Планирование — это важно. Запишите цель.',false)!=='Запишите цель.')throw Error('preamble');
 console.log('Schedule, speech, voice commands, greeting rotation and transfer passed');
 })();`,ctx);
 vm.runInNewContext(source+`
