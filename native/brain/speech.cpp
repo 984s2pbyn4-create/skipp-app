@@ -38,6 +38,7 @@ struct Reader {
     Ort::Session convert{nullptr};
     unique_ptr<const SherpaOnnxOfflineTts,decltype(&SherpaOnnxDestroyOfflineTts)> tts{nullptr,SherpaOnnxDestroyOfflineTts};
     float voices[512];
+    string modelPath;
     Reader(string dir) {
         if(!ifstream(dir+"profile.bin",ios::binary).read((char*)voices,sizeof voices))throw runtime_error("profile");
         string net=dir+"ru_RU-ruslan-medium.onnx",tokens=dir+"tokens.txt",data=dir+"espeak-ng-data";
@@ -46,14 +47,24 @@ struct Reader {
         c.model.num_threads=2;c.model.provider="cpu";c.max_num_sentences=1;c.silence_scale=.65;
         tts.reset(SherpaOnnxCreateOfflineTts(&c));
         if(!tts)throw runtime_error("piper");
+        modelPath=dir+"tone_color.onnx";
+    }
+    void warm(){
+        if(convert)return;
         Ort::SessionOptions opts;
         opts.SetIntraOpNumThreads(2);opts.DisableCpuMemArena();opts.DisableMemPattern();
-        convert=Ort::Session(env,(dir+"tone_color.onnx").c_str(),opts);
+        convert=Ort::Session(env,modelPath.c_str(),opts);
     }
-    vector<short> speak(string text,float speed){
+    vector<short> speak(string text,float speed,bool quick=false){
         unique_ptr<const SherpaOnnxGeneratedAudio,decltype(&SherpaOnnxDestroyOfflineTtsGeneratedAudio)> a(
           SherpaOnnxOfflineTtsGenerate(tts.get(),text.c_str(),0,speed),SherpaOnnxDestroyOfflineTtsGeneratedAudio);
         if(!a||a->n<1024||a->n>22050*25||a->sample_rate!=22050)throw runtime_error("pcm");
+        if(quick){
+            vector<short> pcm(a->n);
+            for(int i=0;i<a->n;i++)pcm[i]=short(clamp(a->samples[i],-1.f,1.f)*30000);
+            return pcm;
+        }
+        warm();
         auto spec=spectra(a->samples,a->n);
         auto m=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
         int64_t n=a->n/256,dims[]={1,513,n},voice[]={1,256,1},one[]={1};
@@ -81,15 +92,16 @@ struct Reader {
 #include <jni.h>
 static unique_ptr<Reader> reader;
 extern "C" JNIEXPORT void JNICALL Java_ru_skipp_app_Reader_release(JNIEnv*,jclass){reader.reset();}
-extern "C" JNIEXPORT jbyteArray JNICALL Java_ru_skipp_app_Reader_render(JNIEnv* e,jclass,jstring dir,jbyteArray text,jfloat speed){
+extern "C" JNIEXPORT jbyteArray JNICALL Java_ru_skipp_app_Reader_render(JNIEnv* e,jclass,jstring dir,jbyteArray text,jfloat speed,jboolean quick){
     try{
         if(!reader){
             auto s=e->GetStringUTFChars(dir,nullptr);string path(s);e->ReleaseStringUTFChars(dir,s);
             reader=make_unique<Reader>(path);
         }
+        if(!text){if(!quick)reader->warm();return nullptr;}
         string msg(e->GetArrayLength(text),' ');
         e->GetByteArrayRegion(text,0,msg.size(),reinterpret_cast<jbyte*>(msg.data()));
-        auto y=reader->speak(msg,speed);
+        auto y=reader->speak(msg,speed,quick);
         auto data=e->NewByteArray(y.size()*2);
         if(data)e->SetByteArrayRegion(data,0,y.size()*2,reinterpret_cast<jbyte*>(y.data()));
         return data;
@@ -99,6 +111,6 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_ru_skipp_app_Reader_render(JNIEnv* 
 #include <iostream>
 int main(int argc,char**argv){
     Reader r("./");string s;
-    while(getline(cin,s)){auto y=r.speak(s,1.04f);cout.write((char*)y.data(),2*y.size());}
+    while(getline(cin,s)){auto y=r.speak(s,1.04f,argc>1);cout.write((char*)y.data(),2*y.size());}
 }
 #endif

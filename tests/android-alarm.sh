@@ -34,6 +34,14 @@ window.addEventListener('load',async()=>{
     const clip=btoa(String.fromCharCode.apply(null,pcm));
     await initializePrimary();load();await load500;render();
     if(!(await window.Capacitor.Plugins.Brain.status()).canRead||!(await window.Capacitor.Plugins.Brain.status()).llm)throw Error("JNI unavailable");console.log("DutyProbe neural engine loaded");
+    const brain62=window.Capacitor.Plugins.Brain;
+    await brain62.warmSpeech({quick:1});
+    for(const mode of [1,0,0]){
+      const begin=Date.now();
+      const clip62=await brain62.synth({text:'В десять утра.',speed:102,quick:mode});
+      if(!clip62.wav.startsWith('UklG')||clip62.wav.length<12000)throw Error('Speech failed');
+      console.log('DutyProbe latency '+mode+' '+(Date.now()-begin));
+    }
     const rendered=await window.Capacitor.Plugins.Brain.synth({text:'Проверка связи.',speed:102});
     if(!rendered.wav.startsWith('UklG')||rendered.wav.length<12000)throw Error('Empty synthesized WAV');
     console.log('DutyProbe neural speech '+rendered.wav.length);

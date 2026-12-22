@@ -174,20 +174,47 @@ public class Brain extends Plugin {
         if(aborted||request.isEmpty())return;
         JSObject v=new JSObject();v.put("id",request);v.put("text",new String(bytes,StandardCharsets.UTF_8));notifyListeners("answer",v);
     }
-    private static long speechTurn;
+    private static final ScheduledExecutorService speech=Executors.newSingleThreadScheduledExecutor();
+    private static final AtomicLong speechTurn=new AtomicLong(),voiceEpoch=new AtomicLong();
+    private static final AtomicBoolean warming=new AtomicBoolean();
+    private boolean parallel(){
+        ActivityManager.MemoryInfo m=memory();
+        return !m.lowMemory && m.totalMem>=3700L*1048576 && m.availMem>1300L*1048576;
+    }
+    private void expireReader(){
+        long turn=speechTurn.incrementAndGet();
+        speech.schedule(()->{if(speechTurn.get()==turn)Reader.release();},90,TimeUnit.SECONDS);
+    }
+    @PluginMethod public void warmSpeech(PluginCall c){
+        boolean quick=c.getInt("quick",0)==1;
+        if(ready(3)&&Reader.available&&parallel()&&warming.compareAndSet(false,true)){
+            speech.execute(()->{
+                try{if(ready(3))Reader.warm(file(3).getAbsolutePath(),quick);}
+                catch(LinkageError|RuntimeException|OutOfMemoryError ignored){}
+                finally{warming.set(false);expireReader();}
+            });
+        }
+        c.resolve();
+    }
+    @PluginMethod public void stopSpeech(PluginCall c){voiceEpoch.incrementAndGet();c.resolve();}
     @PluginMethod public void synth(PluginCall c){
-        start(c,"Озвучиваю",()->{
-            check(ready(3)&&Reader.available,"Установите Sergeant_61.zip");
-            String text=c.getString("text","").trim();
-            check(!text.isEmpty()&&text.length()<=160,"Нужна короткая фраза");
-            check(!memory().lowMemory,"Android сообщает о нехватке памяти");
-            if(loaded)freeModel();
-            long serial=++speechTurn;
+        final long ticket=voiceEpoch.get();
+        boolean concurrent=parallel();
+        (concurrent?speech:work).execute(()->{
             try{
+                check(ticket==voiceEpoch.get(),"Остановлено");
+                check(ready(3)&&Reader.available,"Установите Sergeant_61.zip");
+                String text=c.getString("text","").trim();
+                check(!text.isEmpty()&&text.length()<=160,"Нужна короткая фраза");
+                if(!concurrent&&loaded)freeModel();
+                check(!memory().lowMemory,"Android сообщает о нехватке памяти");
                 JSObject v=new JSObject();
-                v.put("wav",Reader.wav(file(3).getAbsolutePath(),text,Math.max(85,Math.min(125,c.getInt("speed",102)))/100f));
-                return v;
-            }finally{work.schedule(()->{if(serial==speechTurn)Reader.release();},45,TimeUnit.SECONDS);}
+                v.put("wav",Reader.wav(file(3).getAbsolutePath(),text,Math.max(85,Math.min(125,c.getInt("speed",102)))/100f,c.getInt("quick",0)==1));
+                check(ticket==voiceEpoch.get(),"Остановлено");
+                c.resolve(v);
+            }catch(IllegalArgumentException ex){c.reject(ex.getMessage());}
+            catch(LinkageError|RuntimeException|OutOfMemoryError ex){c.reject("Ошибка озвучки. Выберите быстрый голос");}
+            finally{if(Reader.available)expireReader();}
         });
     }
     @PluginMethod public void ask(PluginCall c){
@@ -197,11 +224,11 @@ public class Brain extends Plugin {
             String prompt=c.getString("prompt","");check(prompt.length()>0&&prompt.length()<9000,"Сократите запрос");
             request=c.getString("id","");
             long current=epoch.incrementAndGet();
-            if(Reader.available)Reader.release();reset();thinking=true;
+            if(!parallel()&&Reader.available)Reader.release();reset();thinking=true;
             try{
                 if(aborted)throw new IOException();
                 byte[] text=generate(file(k).getAbsolutePath(),prompt.getBytes(StandardCharsets.UTF_8),
-                    Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)),448);
+                    Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)),c.getInt("detail",0)==1?448:128);
                 check(text!=null&&text.length>0,"Нет ответа. Попробуйте переформулировать");
                 JSObject result=new JSObject();result.put("text",new String(text,StandardCharsets.UTF_8));return result;
             }finally{work.schedule(()->{if(epoch.get()==current)freeModel();},90,TimeUnit.SECONDS);}
@@ -242,6 +269,6 @@ public class Brain extends Plugin {
         HttpURLConnection h=connection;if(h!=null)new Thread(h::disconnect).start();
     }
     @PluginMethod public void cancel(PluginCall c){cancelJob();c.resolve();}
-    @Override protected void handleOnPause(){if(listening||thinking)cancelJob();}
-    @Override protected void handleOnDestroy(){cancelJob();if(loaded)work.execute(()->{freeModel();if(Reader.available)Reader.release();});super.handleOnDestroy();}
+    @Override protected void handleOnPause(){voiceEpoch.incrementAndGet();if(listening||thinking)cancelJob();}
+    @Override protected void handleOnDestroy(){voiceEpoch.incrementAndGet();cancelJob();if(loaded)work.execute(()->{freeModel();if(Reader.available)Reader.release();});super.handleOnDestroy();}
 }

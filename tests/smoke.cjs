@@ -55,6 +55,13 @@ const plan=agenda61(timetable,'Составь план на день').full;
 if(!plan.includes('Доклад 42')||plan.includes('Готово')||plan.includes('Завтра')||!plan.includes('Совпадает'))throw Error('schedule');
 if(!agenda61(timetable,'План на завтра').full.includes('Завтра'))throw Error('tomorrow');
 if(!phrases61('Брифинг в 11:15')[0].includes('11 часов 15 минут'))throw Error('spoken time');
+const check62={...timetable,tasks:[{title:'Совещание',due:addDays(today(),1),dueTime:'10:00',status:'open'}]};
+for(const [q,answer] of [['Когда совещание?','Завтра в 10:00.'],['Во сколько завтра совещание?', 'В 10:00.'],['Сколько задач на завтра?', 'Завтра 1 задача.'],['Что на сегодня?', 'Сегодня ничего не запланировано.']]){
+ const actual=direct62(agenda61(check62,q),q)?.text;
+ if(actual!==answer)throw Error(q+' '+actual);
+}
+if(phrases61('Завтра в 10:00.')[0]!=='Завтра в десять утра.')throw Error('spoken hour');
+if(concise62('Конечно! Первый. Второй. Третий.',false)!=='Первый. Второй.')throw Error('brevity');
 console.log('Schedule, speech, voice commands, greeting rotation and transfer passed');
 })();`,ctx);
 vm.runInNewContext(source+`
