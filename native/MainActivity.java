@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TvTools.class);
         registerPlugin(Lan.class);
         registerPlugin(Duty.class);
+        registerPlugin(Brain.class);
         registerPlugin(Sergeant.class);
         super.onCreate(state);
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);

@@ -9,6 +9,8 @@ const manifest='android/app/src/main/AndroidManifest.xml';
 fs.writeFileSync(manifest,fs.readFileSync(manifest,'utf8').replace('</manifest>',`<uses-feature android:name="android.hardware.camera" android:required="false"/>
 <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 <uses-permission android:name="android.permission.CAMERA"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-feature android:name="android.hardware.microphone" android:required="false"/>
 <queries>
 <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
 <intent><action android:name="android.intent.action.GET_CONTENT"/><data android:mimeType="*/*"/></intent>

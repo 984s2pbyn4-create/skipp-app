@@ -707,3 +707,14 @@ main .notice493{display:flex;width:100%;text-align:left;justify-content:flex-sta
  .side .brand{flex:none}
  .side{scrollbar-width:thin}
 }
+
+/* Сержант · локальный диалог */
+.ai60 section,.ai60 #thread60>b{display:block;padding:14px 0 6px;border-top:1px solid #8795a844}
+.ai60 label{display:block;margin:12px 0}
+.ai60 .btn-row{margin:9px 0;align-items:center;flex-wrap:wrap}
+.ai60 p,.ai60 details,.ai60 b{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.ai60 details{font-size:.9em;padding:8px 0;opacity:.85}
+.ai60 summary{cursor:pointer;font-weight:600}
+.ai60 #thread60 button{margin:0 6px 12px 0}
+.ai60 select,.ai60 textarea{width:100%;margin-top:8px}
+.ai60 button:disabled{opacity:.55}

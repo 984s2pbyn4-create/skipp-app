@@ -33,6 +33,7 @@ window.addEventListener('load',async()=>{
     for(let i=0;i<24000;i++)v.setInt16(44+i*2,300*Math.sin(i*Math.PI/30),true);
     const clip=btoa(String.fromCharCode.apply(null,pcm));
     await initializePrimary();load();await load500;render();
+    if(!(await window.Capacitor.Plugins.Brain.status()).llm)throw Error("JNI unavailable");console.log("DutyProbe neural engine loaded");
     const keys=new Set([...report51(Date.now(),'greet'),...report51(Date.now()+30000,'wake'),'listen','scheduled']);
     for(let i=0;i<60;i++)for(const k of [...num51(i),...num51(i,true)])keys.add(k);
     for(const k of ['minute','min2','min','exact','hour','hours','hours5'])keys.add(k);

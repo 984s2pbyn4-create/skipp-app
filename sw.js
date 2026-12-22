@@ -1,11 +1,11 @@
-/* СКиП 5.1.2 Safety + Offline: premium themes without changing the old media cache.
- * Existing 5.1.2 app.js expects ...v492-safety-1; we preserve that cache for video & offline diagnostics.
+/* СКиП 6.0.0 Safety + Offline: premium themes without changing the old media cache.
+ * Existing 6.0.0 app.js expects ...v492-safety-1; we preserve that cache for video & offline diagnostics.
  * New UI shell is staged atomically in a separate cache before activation, never via skipWaiting.
  */
 const SCOPE_TAG=encodeURIComponent(new URL(self.registration.scope).pathname);
 const PREFIX='skipp-scope-'+SCOPE_TAG+'-';
 const CACHE=PREFIX+'v492-safety-1';
-const SHELL_CACHE=PREFIX+'v512-tv-1';
+const SHELL_CACHE=PREFIX+'v600-tv-1';
 const SHELL=['./','index.html','manifest.json','icon-180.png','icon-192.png','icon-512.png','styles.css','app.js','premium-ui.css','premium-ui.js'];
 const MEDIA_REQUIRED=[
   'assets/skip-landscape-poster.jpg','assets/skip-portrait-poster.jpg',
