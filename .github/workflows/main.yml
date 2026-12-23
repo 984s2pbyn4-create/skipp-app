@@ -93,9 +93,10 @@ jobs:
           strings=app/src/main/res/values/strings.xml
           cp "$strings" /tmp/regular.xml
           trap 'cp /tmp/regular.gradle app/build.gradle; cp /tmp/regular.xml "$strings"' EXIT
-          sed -i -E 's/applicationId "ru.skipp.app"/applicationId "ru.skipp.offline"/' app/build.gradle
-          grep -F 'applicationId "ru.skipp.offline"' app/build.gradle
-          sed -i 's/>СКиПП</>СКиПП Автономный</g' "$strings"
+          sed -i -E 's/applicationId "ru.skipp.app"/applicationId "ru.skipp.voice02"/' app/build.gradle
+          sed -i 's/versionName "6.2.0"/versionName "6.2.1"/' app/build.gradle
+          grep -F 'applicationId "ru.skipp.voice02"' app/build.gradle
+          sed -i 's/>СКиПП</>СКиПП Сержант</g' "$strings"
           ./gradlew :app:assembleRelease --quiet
           cp app/build/outputs/apk/release/app-release-unsigned.apk ../offline-base.apk
 
@@ -110,3 +111,4 @@ jobs:
         if: github.ref == 'refs/heads/sergeant-500-preview'
         timeout-minutes: 12
         run: bash tests/android-alarm.sh
+

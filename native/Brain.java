@@ -53,7 +53,8 @@ public class Brain extends Plugin {
         "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4","a28279613f3f291f8e2ad874de44c9860f30bb1d20edcd043b6388994566785c"};
     static final long[] bytes={396705472L,1107409472L,46236750L,211429529L};
     // Alternative profiles are accepted only from the signed app package.
-    private static final long SMALL_COMPACT=323075776,VOICE_COMPACT=124733187;
+    private static final long SMALL_COMPACT=323075776,VOICE_COMPACT=124733187,VOICE_621=124733191;
+    private static final String DIGEST_621="aa841bd17e370b02d7526b8b41834dffb5abef52089d916172eb34bf39729327";
     private static final String SMALL_DIGEST="1d61e10a443e3e335a979eecde30bab6c2489a1e876632e22e0695178d368b67",VOICE_DIGEST="9d38a367366ba3f3922403b7c93db4098f5c23e812e7ce8f0c8eb04c62d3e300";
     private File dir(){return new File(getContext().getNoBackupFilesDir(),"assistant60");}
     private File file(int k){return new File(dir(),names[k]);}
@@ -133,7 +134,8 @@ public class Brain extends Plugin {
                 }
                 StringBuilder hex=new StringBuilder();for(byte b:hash.digest())hex.append(String.format(java.util.Locale.US,"%02x",b&255));
                 boolean alternative=bundled&&((k==0&&total==SMALL_COMPACT&&SMALL_DIGEST.equals(hex.toString()))||
-                        (k==3&&total==VOICE_COMPACT&&VOICE_DIGEST.equals(hex.toString())));
+                        (k==3&&total==VOICE_COMPACT&&VOICE_DIGEST.equals(hex.toString()))||
+                        (k==3&&total==VOICE_621&&DIGEST_621.equals(hex.toString())));
                 check(alternative||(total==bytes[k]&&hashes[k].equals(hex.toString())),"Размер или контрольная сумма не совпадают");
                 if(k>=2){
                     stage="Распаковка";
@@ -279,3 +281,4 @@ public class Brain extends Plugin {
     @Override protected void handleOnPause(){voiceEpoch.incrementAndGet();if(listening||thinking)cancelJob();}
     @Override protected void handleOnDestroy(){voiceEpoch.incrementAndGet();cancelJob();if(loaded)work.execute(()->{freeModel();if(Reader.available)Reader.release();});super.handleOnDestroy();}
 }
+
