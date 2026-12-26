@@ -1,0 +1,416 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>СКиПП • Штаб</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ebf1e8;background:#0a100e;font:15px Inter,Arial,sans-serif}
+header,footer,section,nav{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}header{padding:10px;border-bottom:1px solid #29342c;background:#121915}nav{background:#1d2821;border-radius:12px;padding:3px;gap:1px}
+strong{font-size:17px;margin:0 12px;color:#c1ed87}button,select{cursor:pointer;background:transparent;color:#becac1;border:none;border-radius:9px;font:600 14px Inter,Arial;padding:11px 14px}select{background:#1d2821}button[aria-pressed=true]{color:#eaf1e7;background:#3a493e}button.active,#play,#go{background:#c1ed87;color:#162111}svg{display:block;width:100%;height:auto;user-select:none}main{margin:10px auto;width:99%;border-radius:16px;overflow:hidden}#view.device0{max-width:min(420px,46vh)}#view.device1{max-width:min(1180px,124vh)}#view.device2,#view.film{max-width:min(1500px,145vh)}#view.film.phone{max-width:min(420px,39vh)}footer{font-size:12px;color:#92a397;padding:6px 12px;text-align:center;line-height:1.55}rect[data-act]{cursor:pointer;touch-action:manipulation}rect[data-act]:focus-visible{stroke:#f5ad45;stroke-width:3;outline:none}
+[hidden]{display:none!important}input{accent-color:#c1ed87;cursor:pointer;width:min(190px,42vw)}section{padding:8px}button:hover{color:white;background:#37433b}
+@media(max-width:680px){strong{display:none}header,section{padding:5px;gap:4px}button,select{font-size:12px;padding:10px 7px}#view.device0,#view.film.phone{max-width:430px}main{margin:4px auto}section{position:sticky;bottom:0;background:#101813}#view.device1,#view.device2{min-width:780px}}
+</style>
+<header id="bar"><strong>СКиПП / Штаб</strong><nav><button data-l="0">Обзор</button><button data-l="1">Задачи</button><button data-l="2">Распорядок</button></nav>
+<select id="device" aria-label="Устройство"><option>Телефон</option><option>Планшет</option><option>Телевизор</option></select>
+<button id="go">▶ Доклад</button><button id="reset">Сбросить</button></header>
+<main id="view"></main>
+<section id="controls" hidden><button id="play">Пауза</button><input id="seek" type="range" min="0" max="31.98" step=".01" value="0" aria-label="Позиция доклада"><nav><button data-j="0">Время</button><button data-j="1">Просрочено</button><button data-j="2">Сегодня</button><button data-j="3">Совещание</button></nav><button id="exit">Закрыть ×</button></section>
+<footer id="note">Интерактивный макет. Доклад показывает фиксированный пример на 21 декабря. Изменения задач действуют только на рабочем экране.</footer>
+<script>
+const themes=[
+ ['Штаб','#111714','#1c241f','#2a342c','#f0f3eb','#a3afa5','#c1ec82','#192810','#f0b957','#ff9081','#26372c','#415936','#121b15'],
+ ['Премиум','#f2f4fa','#ffffff','#e6eaf3','#192642','#64718a','#355ddd','#ffffff','#9d5a12','#c53d53','#e4ecff','#b2d8fa','#e7e4ff'],
+ ['Орбита','#04101f','#0a1c30','#16334a','#e6f6ff','#82a6bf','#5be5fc','#062034','#ffc472','#ff8787','#09223a','#074368','#051a34']
+];
+const paths={
+ home:'M3 10L12 3 21 10V21H15V14H9V21H3Z',tasks:'M3 6l2 2 4-5M12 6H21M3 17l2 2 4-5M12 17H21',orders:'M4 20V4m0 1q4-3 8 0t9 0v10q-4 3-9 0t-8 0',menu:'M3 6H21M3 12H21M3 18H21',plus:'M4 12H20M12 4V20',mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6',cal:'M3 5H21V21H3ZM7 3v4M17 3v4M3 10H21M7 14H9M14 14h2M7 17h2',close:'M5 5L19 19M19 5L5 19',bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0',arrow:'M9 6l6 6-6 6',fold:'M3 9h18M3 15h18M9 3l3 3 3-3M9 21l3-3 3 3',check:'M4 12l5 5L20 6',tv:'M2 4H22V18H2ZM8 21h8',sync:'M4 10a8 8 0 0 1 15-2l1 2M20 5V10H15M20 14a8 8 0 0 1-15 2L4 14M4 19V14H9',rank:'M3 9l9-5 9 5M3 14l9-5 9 5M3 19l9-5 9 5',clock:'M12 3a9 9 0 1 1-.01 0M12 7v5l4 2',dots:'M4 12h1m6 0h1m6 0h1',back:'M20 12H4M11 5l-7 7 7 7',play:'M7 4l12 8-12 8Z',settings:'M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6M16 14v6',wide:'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15'
+}
+let mode=0,device=0,tab=0,compact=true,overlay='',filter=-1,show=false,selected=0,hidden=new Set(),activeEvent=1,layout=[1,0,2],mic=false;
+const initial=[
+ ['Утвердить план','Вчера, 18:00',0,'Сверить сроки и распределить задачи.'],
+ ['Проверить отчёт','10:00',1,'Сверить показатели за декабрь.'],
+ ['Подготовить встречу','11:30',1,'Собрать итоговую таблицу и повестку.'],
+ ['Обновить график','14:00',2,'Ответственный — Алексей.'],
+ ['Отправить протокол','15:30',1,'Приложить список решений.'],
+ ['Проверить заявки на январь','17:00',2,'Ответственная — Ольга.'],
+ ['Согласовать время выезда','Вчера, 16:00',0,'Уточнить время у водителя.'],
+ ['Заполнить журнал','18:00',1,'Внести результаты встреч.']
+];
+let tasks=initial.map(t=>[...t,false]);
+const agenda=[['08:30','Утренний доклад','Завершено'],['09:45','Плановое совещание','Переговорная № 2'],['11:00','Приём документов','Кабинет 12'],['13:00','Обеденный перерыв','30 минут'],['15:00','Рабочая встреча','Видеосвязь'],['17:30','Подведение итогов','Кабинет 12']];
+const nav=['Главная','Задачи','Сержант','Указания','Меню'],ni=['home','tasks','rank','orders','menu'];
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function drawScreen(){
+ const phone=device===0,tv=device===2,W=[390,1180,1500][device],H=[844,820,844][device],P=mode===1,J=mode===2;
+ const [name,bg,card,line,ink,mut,ac,on,amber,red,g1,g2,g3]=themes[mode],r=[13,23,10][mode],cols=[red,ac,amber,mut];
+ let s='',uid=0;
+ const rect=(x,y,w,h,fill,rr=0,stroke='none',op=1)=>s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rr+'" fill="'+fill+'" stroke="'+stroke+'" opacity="'+op+'"/>';
+ const circ=(x,y,r,f,st='none',op=1)=>s+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+f+'" stroke="'+st+'" opacity="'+op+'"/>';
+ const path=(d,c,w=1,o=1)=>s+='<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" opacity="'+o+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+ const lineAt=(x,y,w,c=line)=>path('M'+x+' '+y+'h'+w,c);
+ const txt=(x,y,t,size=14,c=ink,b=500,a='start',ls=0)=>s+='<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+size+'" font-weight="'+b+'" text-anchor="'+a+'" letter-spacing="'+ls+'">'+esc(t)+'</text>';
+ const icon=(k,x,y,size=22,c=ink)=>{s+='<g transform="translate('+(x-size/2)+' '+(y-size/2)+') scale('+size/24+')">';path(paths[k],c,k==='rank'?2.5:1.75);s+='</g>'};
+ const hit=(x,y,w,h,a,label)=>s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="#fff" fill-opacity="0" role="button" tabindex="0" aria-label="'+esc(label)+'" data-act="'+a+'"/>';
+ const box=(x,y,w,h,c=card)=>rect(x,y,w,h,c,r,J?line:'none');
+ const btn=(x,y,w,h,t,a,primary=false)=>{rect(x,y,w,h,primary?ac:line,Math.min(r,14));txt(x+w/2,y+h/2+5,t,14,primary?on:ink,600,'middle');hit(x,y,w,h,a,t)};
+ const start=(x,y,w,h,rr=r)=>{let id='c'+(++uid);s+='<defs><clipPath id="'+id+'"><rect width="'+w+'" height="'+h+'" rx="'+rr+'"/></clipPath></defs><g transform="translate('+x+' '+y+')"><g clip-path="url(#'+id+')">'};
+ const end=()=>s+='</g></g>';
+ function wave(x,y,w,h,c){for(let i=0;i<35;i++){let d=h*(.12+.85*Math.pow(Math.sin(i*.22+.9),2))*(.36+.64*Math.abs(Math.cos(i*1.14)));path('M'+(x+i*w/34)+' '+(y-d/2)+'v'+d,c,Math.max(1.7,w/62),.9)}}
+ function art(w,h){
+  rect(0,0,w,h,'url(#hero)');
+  if(J){
+   let X=w-h*.59,Y=h*.5,R=h*.36;
+   for(let j=0;j<7;j++)circ(X,Y,R*(.66+j*.118),'none',ac,[.35,.2,.08,.54,.15,.3,.11][j]);
+   for(let i=0;i<120;i++){let a=i*Math.PI/60,t=i%5?1.13:1.06;path('M'+(X+Math.cos(a)*R*t)+' '+(Y+Math.sin(a)*R*t)+'L'+(X+Math.cos(a)*R*1.2)+' '+(Y+Math.sin(a)*R*1.2),ac,i%5?1:2,.65)}
+   for(let i=0;i<3;i++){s+='<circle cx="'+X+'" cy="'+Y+'" r="'+(R*.93)+'" stroke="'+ac+'" stroke-width="3" stroke-dasharray="'+R*.76+' '+R*5.2+'" transform="rotate('+(i*120-14)+' '+X+' '+Y+')" fill="none"/>'}
+   wave(X-R*.58,Y,R*1.16,R,ac);
+  }else if(P){
+   for(let i=0;i<3;i++){
+    s+='<path d="M'+w*.24+' '+h*1.3+' C'+w*.7+' '+(-h*.2+i*34)+' '+w*.66+' '+(h*1.2-i*40)+' '+w*1.06+' '+(-h*.38+i*25)+' V'+h*1.5+' H0Z" fill="url(#silk)" opacity=".68"/>';
+   }
+   circ(w-h*.55,h*.47,h*.28,'url(#orb)');wave(w-h*.70,h*.47,h*.30,h*.23,'white');
+  }else{
+   for(let i=0;i<36;i++){let d='';for(let j=0;j<=90;j++){let t=j/90,x=w*(.29+.8*t),y=h*(.34+.87*i/35-.23*Math.sin(t*5-i*.055)-.15*Math.cos(t*10+i*.045)-.39*t+.05*Math.sin(t*18));d+=(j?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}path(d,ac,.9,.09+.37*i/35)}
+   rect(0,0,w,h,'url(#fade)');wave(w-h*.98,h*.49,h*.72,h*.45,ac)
+  }
+ }
+ function hero(x,y,w,h){
+  start(x,y,w,h);art(w,h);
+  let u=phone?17:25;
+  icon('rank',u+10,phone?J?34:mode===0?20:25:32,22,P?ac:ink);txt(u+28,phone?J?38:mode===0?24:29:37,'СЕРЖАНТ',phone?11:13,P?ac:ink,700,'start',1.8);
+  txt(u,phone?J?80:mode===0?51:64:82,phone?'На связи, командир':'Доброе утро, командир',phone?J?16:18:tv?30:w<510?18:26,ink,700,'start',-.55);
+  const a=phone?J?116:mode===0?76:94:119;circ(u+5,a-4,4,ac);txt(u+17,a,'Начать доклад',phone?13:16,P?ink:ac,500);end();hit(x,y,w,h,'voice','Слушать доклад')
+ }
+ const counts=cols.map((_,i)=>tasks.filter(t=>!t[4]&&t[2]===i).length);
+ function stats(x,y,w,h){
+  let gap=phone?8:14,cw=(w-gap*2)/3;
+  ['Просрочено','На сегодня','На контроле'].forEach((t,i)=>{
+   let a=x+i*(cw+gap);box(a,y,cw,h);
+   circ(a+(phone?15:w<500?11:21),y+(phone?19:25),3.7,cols[i]);txt(a+(phone?24:w<500?19:33),y+(phone?23:30),t,phone?11.2:tv?17:w<500?11:14,mut,550);
+   txt(a+(phone?12:18),y+h-(phone?12:16),counts[i],phone?30:40,ink,650);
+   icon('arrow',a+cw-18,y+h-22,16,mut);hit(a,y,cw,h,'f'+i,t)
+  })
+ }
+ function eventCard(x,y,w,h){
+  box(x,y,w,h);rect(x+14,y+13,54,h-26,line,11);txt(x+41,y+40,'09:45',15,ink,650,'middle');txt(x+81,y+26,'Плановое совещание',14,ink,650);txt(x+81,y+47,'Через 15 минут',13,amber,550);icon('arrow',x+w-20,y+h/2,18,mut);hit(x,y,w,h,'event1','Совещание')
+ }
+ function schedule(x,y,w,h){
+  box(x,y,w,h);let pad=tv?28:21;
+  txt(x+pad,y+42,'Распорядок дня',tv?25:20,ink,650);icon('cal',x+w-pad-11,y+34,22,ac);hit(x,y,w,64,'schedule','Весь распорядок');
+  let dy=(h-142)/6;
+  for(let i=0;i<6;i++){
+   let yy=y+83+dy*i,xx=x+pad+69+(tv?13:0),c=i===1?ac:mut;
+   if(i!==5)path('M'+xx+' '+yy+'v'+dy,line,2);
+   if(i===1){rect(x+10,yy-21,w-20,dy-6,ac,12,'none',.09);circ(xx,yy,9,ac,'none',.16)}
+   circ(xx,yy,4.4,c);txt(x+pad,yy+5,agenda[i][0],tv?19:15,c,600);
+   txt(xx+17,yy+5,agenda[i][1],tv?19:15,i===0?mut:ink,600);
+   txt(xx+17,yy+29,i===1?'Через 15 минут':agenda[i][2],tv?16:13,c,500);
+   hit(x,yy-19,w,dy,'event'+i,agenda[i][1])
+  }
+  btn(x+pad,y+h-65,w-2*pad,44,'Весь распорядок','schedule')
+ }
+ function taskList(x,y,w,h,all=false){
+  const title=all?(filter>=0?['Просрочено','На сегодня','На контроле'][filter]:tab===3?'Указания':'Все задачи'):'Мои задачи';
+  let a=tasks.map((v,i)=>i).filter(i=>all?(filter>=0?tasks[i][2]===filter:tab!==3||tasks[i][2]===2):!tasks[i][4]).sort((i,j)=>tasks[i][4]-tasks[j][4]);
+  txt(x,y+24,title,phone?20:tv?28:23,ink,700,'start',-.55);
+  if(!show){
+   icon('fold',x+w-(all?62:86),y+17,21,compact?ac:mut);hit(x+w-(all?82:106),y-6,40,44,'fold','Свернуть или развернуть');
+   if(all){icon('plus',x+w-20,y+17,24,ac);hit(x+w-39,y-4,39,42,'add','Добавить')}
+   else{txt(x+w-22,y+22,'Все',15,ac,600,'end');icon('arrow',x+w-9,y+17,17,ac);hit(x+w-60,y-4,60,44,'tab1','Все задачи')}
+  }
+  let dy=compact?(phone?44:54):phone?J?63:70:tv?78:72;
+  let cap=Math.floor((h-41)/dy);
+  if(all&&a.length>cap){cap=Math.floor((h-86)/dy);if(page*cap>=a.length)page=0;let z=y+45+cap*dy;btn(x,z,88,36,'Назад','prev');txt(x+w/2,z+24,(page+1)+' / '+Math.ceil(a.length/cap),14,mut,500,'middle');btn(x+w-88,z,88,36,'Дальше','next');a=a.slice(page*cap)}
+  a=a.slice(0,cap);
+  if(!a.length)txt(x+4,y+86,'Здесь пока нет задач',16,mut);
+  if(!P&&a.length)box(x,y+41,w,a.length*dy);
+  a.forEach((i,j)=>{
+   let t=tasks[i],yy=y+41+j*dy,cy=yy+dy/2,c=t[4]?mut:cols[t[2]];
+   if(P)rect(x,yy,w,dy-5,card,15);else if(j)lineAt(x+15,yy,w-30);
+   rect(x+15,cy-10,20,20,t[4]?ac:'none',P?10:6,t[4]?ac:mut);if(t[4])icon('check',x+25,cy,15,on);
+   let max=phone?(compact?20:34):w<500?(compact?22:30):tv?(compact?39:48):compact?25:42,name=t[0].length>max?t[0].slice(0,max-1)+'…':t[0];
+   txt(x+48,cy+(compact?5:-4),name,phone?14.3:tv?20:17,t[4]?mut:ink,600);
+   if(compact){
+   if(!phone&&w>520){circ(x+w-241,cy,4,c);txt(x+w-228,cy+5,t[4]?'Готово':['Просрочено','В работе','На контроле','Перенесено'][t[2]],14,c,550)}
+   txt(x+w-15,cy+5,t[4]?'Готово':t[1],phone?12:15,c,550,'end');
+   }
+   else{
+    circ(x+52,cy+15,3.3,c);
+    txt(x+63,cy+19,t[4]?'Выполнено':t[1]+(t[2]===0?'  ·  Просрочено':(t[2]===2)?'  ·  На контроле':t[2]===3?'  ·  Перенесено':'  ·  В работе'),phone?12:14,t[2]===0&&!t[4]?red:mut,500);
+    icon('arrow',x+w-18,cy,16,mut);
+   }
+   hit(x,yy,45,dy,'done'+i,'Изменить статус');hit(x+45,yy,w-45,dy,'task'+i,t[0])
+  })
+ }
+ function quick(x,y,w){rect(x,y,w,50,card,15,line);icon('plus',x+23,y+25,22,ac);txt(x+45,y+30,'Быстрая задача',15,mut);hit(x,y,w-52,50,'add','Добавить задачу');icon('mic',x+w-26,y+25,21,ac);hit(x+w-52,y,52,50,'dict','Диктовка')}
+ function logo(x,y){rect(x,y,34,34,ac,10);icon('rank',x+17,y+17,23,on);txt(x+44,y+25,'СКиПП',22,ink,750,'start',-.7)}
+ function bottom(){
+  rect(0,H-82,W,82,card);lineAt(0,H-82,W);
+  nav.forEach((n,i)=>{let x=39+i*78,c=tab===i?ac:mut;if(i===2){circ(x,H-64,34,bg);circ(x,H-64,28,ac);icon('rank',x,H-64,29,on)}else icon(ni[i],x,H-55,23,c);txt(x,H-25,n,11.5,c,600,'middle');hit(x-37,H-87,74,78,'tab'+i,n)})
+ }
+ function rail(){
+  rect(0,0,208,H,card);logo(22,25);
+  ['Главная','Задачи','Указания','Распорядок','Уведомления','Настройки'].forEach((n,i)=>{
+   let y=107+58*i,k=['tab0','tab1','tab3','schedule','alerts','tab4'][i],sel=k==='tab'+tab;
+   if(sel)rect(12,y-23,184,47,ac,12,'none',.13);
+   icon(['home','tasks','orders','cal','bell','settings'][i],37,y,21,sel?ac:mut);txt(60,y+5,n,16,sel?ac:ink,sel?650:500);hit(12,y-23,184,47,k,n)
+  });
+  rect(16,H-165,176,77,line,14);icon('rank',43,H-135,23,ac);txt(65,H-130,'Сержант',17,ink,600);txt(65,H-108,'На связи',13,mut);hit(16,H-165,176,77,'voice','Сержант');
+  icon('sync',34,H-42,18,ac);txt(52,H-37,'Синхронно',14,mut)
+ }
+ s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" font-family="Inter, Arial, sans-serif"><defs>';
+ function grad(id,a,b,c,flip=0){s+='<linearGradient id="'+id+'" x1="0" x2="1" y1="'+flip+'" y2="'+(1-flip)+'"><stop stop-color="'+a+'"/><stop offset=".62" stop-color="'+b+'"/><stop offset="1" stop-color="'+c+'"/></linearGradient>'}
+ grad('hero',g1,g2,g3);grad('silk','#fbfcff','#91b2ff','#8268ed',1);grad('orb','#89e4ff','#4867ed','#512ac8');
+ s+='<linearGradient id="fade"><stop stop-color="'+g1+'"/><stop offset=".7" stop-color="'+g1+'" stop-opacity="0"/></linearGradient></defs>';
+ rect(0,0,W,H,bg);
+ const all=tab===1||tab===3;
+ if(phone){
+  logo(17,17);txt(292,40,'09:30',17,ink,600,'end');icon('bell',321,33,22);circ(329,24,4,red);icon('settings',361,33,22);hit(300,10,40,46,'alerts','Уведомления');hit(341,10,44,46,'tab4','Настройки');
+  txt(18,76,'Понедельник, 21 декабря',14,mut,500);circ(317,71,3.5,ac);txt(372,76,'В сети',13,mut,500,'end');
+  if(choice===2&&!all){schedule(16,94,358,588);quick(16,692,358)}else if(all){quick(16,94,358);taskList(16,161,358,588,true)}
+  else{
+   let y=94;
+   for(const i of layout)if(!hidden.has(i)){
+    if(i===0)hero(16,y,358,J?154:mode===0?94:116);if(i===1)stats(16,y,358,78);if(i===2)eventCard(16,y,358,68);
+    y+=[J?166:mode===0?106:128,90,80][i]
+   }
+   taskList(16,y+5,358,682-y);quick(16,692,358)
+  }
+  bottom()
+ }else{
+  if(!show)rail();
+  let x=show?36:237,right=W-28,rw=choice===2?(tv?660:440):tv?450:344,w=right-x-rw-23;
+  txt(x,50,show?'СКиПП   /   Обзор дня':all?'Рабочий список':'Обзор дня',tv?34:29,ink,700,'start',-.8);
+  txt(x,78,'Понедельник, 21 декабря',tv?18:16,mut);
+  const c=right-(show?65:115);
+  txt(c,64,'09:30',tv?47:38,ink,600,'end',-1);
+  if(!show){icon('bell',right-77,49,24);circ(right-69,39,4,red);hit(right-98,26,43,44,'alerts','Уведомления')}
+  rect(right-47,25,47,47,card,12);icon(show?'close':'wide',right-24,49,22,ac);hit(right-47,25,47,47,'display','Режим демонстрации');
+  if(all){quick(x,107,w);taskList(x,183,w,H-202,true)}
+  else{
+   let y=108;
+   for(const i of layout)if(!hidden.has(i)){
+    if(i===0){hero(x,y,w,mode===0?130:150);y+=mode===0?148:168}
+    if(i===1){stats(x,y,w,102);y+=121}
+   }
+   taskList(x,y,w,H-y-(show?18:84));if(!show)quick(x,H-77,w)
+  }
+  if(!hidden.has(2)||all)schedule(right-rw,108,rw,H-135);
+  else{box(right-rw,108,rw,130);txt(right-rw+24,148,'Расписание скрыто',18);btn(right-rw+24,170,160,40,'Показать','hide2')}
+ }
+ if(overlay){
+  rect(0,0,W,H,'#020713',0,'none',.63);hit(0,0,W,H,'close','Закрыть');
+  const w=phone?W-20:464,h=overlay==='schedule'?620:overlay==='settings'?532:390,x=(W-w)/2,y=phone?H-h-10:(H-h)/2;
+  rect(x,y,w,h,card,22,line);hit(x,y,w,h,'noop','Панель');
+  let l=x+21,q=y+94,z=w-42;
+  const title={voice:'Сержант',task:'Карточка задачи',settings:'Настройки',alerts:'Уведомления',event:'Мероприятие',add:'Новая задача',dict:'Диктовка задачи',schedule:'Распорядок дня'}[overlay];
+  txt(l,y+44,title,22,ink,650);icon('close',x+w-31,y+36,23);hit(x+w-56,y+10,48,48,'close','Закрыть');
+  if(overlay==='settings'){
+   txt(l,q,'Блоки главной страницы',16,mut,600);
+   layout.forEach((v,i)=>{
+    const yy=q+44+i*54;txt(l,yy,['Сержант','Счётчики задач','Распорядок дня'][v],16);
+    if(i){txt(x+w-90,yy,'↑',22,ac);hit(x+w-108,yy-27,39,42,'up'+i,'Выше')}
+    rect(x+w-66,yy-18,44,24,hidden.has(v)?line:ac,12);circ(x+w-(hidden.has(v)?54:34),yy-6,9,hidden.has(v)?mut:on);hit(x+w-69,yy-27,50,45,'hide'+v,'Видимость')
+   });
+   btn(l,q+187,z,44,'Распорядок дня','schedule');btn(l,q+242,z,44,'Уведомления','alerts');
+   btn(l,q+297,z,44,compact?'Развернуть задачи':'Свернуть задачи','fold');
+   btn(l,q+352,z,48,'Готово','close',true)
+  }else if(overlay==='schedule'){
+   agenda.forEach((v,i)=>{let yy=q+84*i;txt(l,yy,v[0],16,i===1?ac:mut,600);txt(l+67,yy,v[1],16,ink,600);txt(l+67,yy+24,v[2],13,mut);lineAt(l,yy+45,z);hit(l,yy-25,z,72,'event'+i,v[1])})
+  }else if(overlay==='voice'){
+   wave(x+w/2-85,q+22,170,75,ac);txt(x+w/2,q+100,mic?'Слушаю, командир':'Краткий доклад',21,ink,600,'middle');
+   txt(x+w/2,q+143,'На сегодня — '+counts[1]+'. Просрочено — '+counts[0]+'.',16,ink,500,'middle');txt(x+w/2,q+170,'Через 15 минут совещание.',16,mut,500,'middle');
+   btn(l,q+215,z,50,mic?'Показать доклад':'Вызвать Сержанта','listen',true)
+  }else if(overlay==='task'){
+   let t=tasks[selected];txt(l,q,t[0].slice(0,27),17,ink,650);txt(l,q+26,t[0].slice(27,54),17,ink,650);txt(l,q+70,t[1],16,cols[t[2]]);
+   txt(l,q+113,t[3],13,mut);btn(l,q+161,z,46,'На завтра','move');btn(l,q+218,z,46,t[4]?'Вернуть в работу':'Выполнено','finish',true)
+  }else if(overlay==='event'){
+   let e=agenda[activeEvent];txt(l,q+23,e[0],40,ac,650);txt(l,q+75,e[1],21,ink,600);txt(l,q+110,e[2],16,mut);btn(l,q+218,z,46,'Весь распорядок','schedule',true)
+  }else if(overlay==='alerts'){
+   txt(l,q,'Через 15 минут',15,amber);txt(l,q+30,'Плановое совещание',18);lineAt(l,q+58,z);txt(l,q+98,'Просрочено задач — '+counts[0],17,red);btn(l,q+218,z,46,'Показать задачи','f0',true)
+  }else{
+   txt(l,q,'Что нужно сделать?',18);txt(l,q+55,overlay==='dict'?'Пример распознанной фразы':'Введите текст в следующем окне',14,mut);
+   if(overlay==='dict')txt(l,q+92,'Позвонить в 16 часов',18,ac);
+   btn(l,q+218,z,48,overlay==='dict'?'Проверить текст':'Ввести задачу','write',true)
+  }
+ }
+ return s+'</svg>'
+}
+let page=0;
+function act(a){
+ let n=Number(a.slice(-1));
+ if(a==='noop')return;
+ if(a==='close')overlay='';
+ else if(a.startsWith('tab')){if(n===2||n===4){overlay=n===2?'voice':'settings';mic=false}else{tab=n;filter=-1;overlay='';page=0}}
+ else if(/^f\d/.test(a)){filter=n;show=false;tab=n===2?3:1;page=0;overlay=''}
+ else if(a==='fold'){compact=!compact;page=0}
+ else if(a==='next')page++;
+ else if(a==='prev')page=Math.max(0,page-1);
+ else if(a.startsWith('hide')){hidden.has(n)?hidden.delete(n):hidden.add(n)}
+ else if(a.startsWith('up')){[layout[n-1],layout[n]]=[layout[n],layout[n-1]]}
+ else if(a.startsWith('done')){let t=tasks[+a.slice(4)];t[4]=!t[4]}
+ else if(a.startsWith('task')){selected=+a.slice(4);overlay='task'}
+ else if(a.startsWith('event')){activeEvent=n;overlay='event'}
+ else if(a==='finish'){tasks[selected][4]=!tasks[selected][4];overlay=''}
+ else if(a==='move'){tasks[selected][1]='Завтра';tasks[selected][2]=3;overlay=''}
+ else if(a==='listen')mic=!mic;
+ else if(a==='display'){show=!show;tab=0}
+ else if(a==='write'){let v=prompt('Новая задача',overlay==='dict'?'Позвонить в 16 часов':'');if(v&&v.trim()){tasks.unshift([v.trim().slice(0,60),'Сегодня',1,'Создано в макете',false]);overlay='';tab=0}}
+ else{overlay=a;mic=false}
+ render()
+}
+const stages=['Дата и время','Просрочено','На сегодня','Совещание'],cuts=[0,11.2,17.7,26.7,32],pad=n=>String(n).padStart(2,'0');
+function brief(t,small=false){
+ const W=small?390:1280,H=small?844:720,S=Math.min(t,31.99),i=cuts.findIndex(c=>c>S)-1,u=S-cuts[i],span=cuts[i+1]-cuts[i],clamp=n=>Math.min(1,Math.max(0,n)),ease=n=>1-(1-clamp(n))**3;
+ const lime='#c1ed87',white='#f3f6ee',gray='#a3b2a7',soft='#849589',line='#324038',red='#ff9480',amber='#ffca76',ink='#101713',accent=[lime,red,lime,amber][i];
+ let out='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="Inter, Arial, sans-serif"><defs><radialGradient id="wash"><stop stop-color="#293b2b"/><stop offset="1" stop-color="#101713"/></radialGradient></defs>';
+ function R(x,y,w,h,c,r=0,a=1,b='none'){out+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+c+'" opacity="'+a+'" stroke="'+b+'"/>'}
+ function T(x,y,text,z=18,c=white,b=500,anchor='start',ls=0){out+='<text x="'+x+'" y="'+y+'" font-size="'+z+'" fill="'+c+'" font-weight="'+b+'" text-anchor="'+anchor+'" letter-spacing="'+ls+'">'+esc(text)+'</text>'}
+ function P(d,c,w=1,o=1){out+='<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="'+o+'"/>'}
+ function C(x,y,r,c,st='none',a=1){out+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" stroke="'+st+'" opacity="'+a+'"/>'}
+ function G(x,y,a=1){out+='<g opacity="'+a+'" transform="translate('+x+' '+y+')">'}
+ const end=()=>out+='</g>';
+ const m=small?20:61,mid=W/2,sec=pad(Math.floor(S)),clock='09:30:'+sec;
+ R(0,0,W,H,ink);C(W*.77,H*.42,small?350:625,'url(#wash)');
+ for(let j=0;j<28;j++){
+  const y=H-(small?136:107)+j*5,l=W*.46,v=32*Math.sin(j/20+t*.25);
+  P('M-10 '+(y-28)+' C'+l*.34+' '+(y-90-v)+' '+l*.65+' '+(y+80)+' '+l+' '+(y-11)+' S'+(W*.8)+' '+(y-85+v)+' '+(W+100)+' '+(y-122+j*1.95),lime,1,.075+j*.0015)
+ }
+ G(m,small?22:34);R(0,0,38,38,lime,11);for(let n=0;n<3;n++)P('M9 '+(15+n*6)+'l10 -6 10 6',ink,2.7);
+ T(51,26,'СКиПП',22,white,750,'start',-.7);if(!small){T(164,25,'/',20,soft);T(198,25,'УТРЕННИЙ ДОКЛАД',14,gray,600,'start',2)}
+ end();
+ let vol=env[Math.floor(S*20)]||0;
+ for(let k=0;k<32;k++){
+  let h=(3+(vol*.3+3)*(.5+.5*Math.cos(t*18+k*.55))*(.45+.55*Math.sin(k*2.15)**2));
+  P('M'+(W-m-92+k*3)+' '+((small?41:53)-h/2)+'v'+h,lime,1.8)
+ }
+ T(W-m-112,small?46:59,'Сержант',small?14:18,gray,550,'end');
+ let bw=(W-2*m-3*(small?6:14))/4;
+ stages.forEach((v,j)=>{
+  let x=m+j*(bw+(small?6:14)),y=small?88:106;
+  R(x,y,bw,4,line,2);if(j<=i)R(x,y,bw*(j<i?1:clamp(u/span)),4,j===i?accent:lime,2);
+  if(!small)T(x,y+31,'0'+(j+1)+'    '+v,16,j===i?accent:soft,600)
+ });
+ if(small){T(m,122,'0'+(i+1)+'   /   '+stages[i],14,accent,600);T(W-m,122,clock,14,gray,600,'end')}
+ const enter=i===0?1:ease(u/.53),leave=i===3?1:ease((span-u)/.28);
+ G(0,24*(1-enter)-14*(1-leave),enter*leave);
+ function dial(x,y,r,meeting){
+  G(x,y);C(0,0,r+12,'none',line);C(0,0,r,'#131f18','#445541');
+  for(let k=0;k<120;k++){
+   let a=k*Math.PI/60,b=k%10?r-12:r-24,d=r-5;
+   P('M'+(b*Math.sin(a))+' '+(-b*Math.cos(a))+'L'+(d*Math.sin(a))+' '+(-d*Math.cos(a)),k%10?soft:gray,k%10?1:2,k%10?.6:1);
+  }
+  let angle=meeting?Math.PI*1.5:Math.PI*S/30;
+  if(meeting)P('M0 '+(-r+17)+'A'+(r-17)+' '+(r-17)+' 0 0 0 '+(-r+17)+' 0',amber,6);
+  else{
+   let d=r-17;
+   P('M0 '+(-d)+' A'+d+' '+d+' 0 '+(S>30?1:0)+' 1 '+(Math.sin(angle)*d)+' '+(-Math.cos(angle)*d),lime,3);
+   for(let j of [3,6,9,12])T(Math.sin(j*Math.PI/6)*(r-46),-Math.cos(j*Math.PI/6)*(r-46)+6,j,17,gray,550,'middle');
+   for(let [a,l,w,c] of [[9.5*Math.PI/6,r*.4,6,white],[Math.PI+angle/60,r*.62,4,white],[angle,r*.85,2,lime]])P('M0 0L'+(Math.sin(a)*l)+' '+(-Math.cos(a)*l),c,w);
+   C(0,0,7,lime);C(0,0,3,ink)
+  }
+  if(meeting){T(0,14,'15',small?73:98,amber,650,'middle',-4);T(0,51,'МИНУТ',14,gray,650,'middle',2)}
+  end()
+ }
+ if(i===0||i===3){
+  let meet=i===3;
+  dial(small?195:991,small?322:375,small?134:180,meet);
+  let x=small?195:m,align=small?'middle':'start',y=small?519:249;
+  T(x,y,meet?'БЛИЖАЙШЕЕ СОБЫТИЕ':S<2.6?'ДОБРОЕ УТРО, КОМАНДИР':'ПОНЕДЕЛЬНИК',small?13:17,accent,650,align,2.1);
+  if(!meet){
+   T(x,y+(small?89:140),'09:30',small?82:147,white,650,align,-5);
+   if(!small)T(x+453,y+137,sec,62,lime,500);
+   else T(x,y+129,sec+' сек.',16,lime,600,'middle');
+   T(x,y+(small?179:215),'21 декабря 2026',small?25:44,white,500,align,-.75);
+   if(!small)T(x,y+264,'До планового совещания 15 минут',21,gray)
+  }else{
+   T(x,y+(small?75:124),'09:45',small?68:122,white,650,align,-4);
+   T(x,y+(small?130:200),'Плановое совещание',small?26:45,white,600,align,-.75);
+   T(x,y+(small?170:246),'Переговорная № 2',small?18:24,gray,500,align)
+  }
+ }else{
+  let list=i===1?[['Согласовать время выезда','Уточнить время у водителя','16:00'],['Утвердить план','Распределить задачи на неделю','18:00']]:[['Проверить отчёт','Сверить итоговые показатели','10:00'],['Подготовить встречу','Собрать материалы и повестку','11:30'],['Отправить протокол','Приложить список решений','15:30'],['Заполнить журнал','Внести результаты встреч','18:00']];
+  let cur=Math.min(list.length-1,Math.floor(Math.max(0,u-.65)/((span-.65)/list.length)));
+  if(small){
+   T(m,202,i===1?'Просрочено':'На сегодня',36,white,700,'start',-1);T(W-m,202,list.length,55,accent,700,'end')
+  }else{
+   T(m,254,i===1?'Просрочено':'На сегодня',40,white,650,'start',-1);
+   T(m,428,list.length,168,accent,650);
+   T(m+133,426,'задачи',32,gray,550);
+   T(m,490,i===1?'Срок истёк вчера':'Понедельник, 21 декабря',21,gray);
+   T(m,539,clock,20,white,550)
+  }
+  let x=small?m:475,w=W-x-m,dy=small?114:101;
+  list.forEach(([title,note,time],j)=>{
+   let yy=(small?253:187)+(i===1?dy*.78:0)+j*dy,p=ease((u-.055*j)/.39),sel=cur===j,h=dy-12;
+   G(x+22*(1-p),yy,p);
+   R(0,0,w,h,sel?(i===1?'#392c27':'#2a3927'):'#19231d',15,1,sel?accent:line);
+   if(sel)R(0,20,4,h-40,accent,2);
+   if(!small){C(42,44,19,sel?accent:line);T(42,50,pad(j+1),15,sel?ink:gray,700,'middle')}
+   let left=small?16:82;
+   T(left,small?49:38,title,small?18:23,white,600,'start',-.4);
+   T(left,small?77:65,note,small?14:16,gray);
+   T(w-20,small?24:53,(i===1?'Вчера, ':'')+time,small?14:21,sel?accent:gray,600,'end');
+   if(small)T(16,23,pad(j+1),12,accent,650);
+   end()
+  })
+ }
+ end();
+ R(0,H-82,W,82,'#0e1612',0,.95);
+ T(m,H-33,'0:'+pad(Math.floor(S))+'   /   0:32',small?14:17,gray,500);
+ T(W-m,H-33,i===3?'Конец доклада':'Далее   /   '+stages[i+1],small?14:17,white,550,'end');
+ return out+'</svg>'
+}
+
+const env=[0, 0, 0, 0, 3, 21, 50, 100, 100, 100, 60, 100, 100, 100, 100, 100, 72, 16, 81, 100, 12, 67, 89, 100, 97, 64, 42, 100, 77, 9, 3, 2, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 14, 22, 76, 100, 100, 100, 50, 75, 61, 23, 7, 1, 1, 21, 97, 100, 100, 100, 63, 10, 18, 43, 35, 13, 9, 4, 5, 100, 100, 100, 100, 100, 100, 90, 49, 19, 3, 0, 2, 16, 48, 95, 24, 58, 100, 76, 92, 100, 100, 62, 10, 1, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 6, 74, 12, 54, 100, 69, 61, 57, 100, 100, 100, 100, 100, 100, 82, 82, 46, 9, 1, 1, 15, 60, 42, 100, 100, 100, 100, 17, 29, 19, 3, 2, 4, 2, 0, 1, 10, 34, 90, 33, 18, 100, 100, 34, 11, 7, 3, 2, 5, 0, 0, 5, 78, 100, 100, 17, 27, 38, 38, 6, 12, 2, 0, 4, 72, 100, 100, 100, 100, 86, 9, 9, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 67, 100, 100, 100, 77, 22, 2, 36, 100, 87, 20, 25, 100, 100, 40, 28, 29, 90, 100, 71, 31, 62, 100, 100, 76, 100, 51, 100, 100, 27, 28, 9, 20, 10, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 7, 82, 86, 25, 21, 100, 100, 100, 91, 100, 100, 100, 100, 100, 22, 25, 28, 18, 66, 100, 72, 97, 80, 100, 68, 100, 100, 40, 19, 11, 14, 14, 2, 2, 1, 1, 5, 4, 3, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3, 2, 2, 7, 17, 86, 100, 100, 70, 71, 100, 100, 100, 100, 100, 100, 28, 35, 100, 100, 54, 6, 6, 73, 6, 97, 100, 86, 20, 21, 13, 5, 88, 100, 84, 94, 32, 8, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+const src='';
+let choice=0
+function choose(n){
+ choice=n;overlay='';show=false;tab=n===1?1:0;filter=-1;page=0;compact=true;
+ hidden=new Set(n===2?[0]:[]);layout=n===2?[2,1,0]:[1,0,2];
+}
+if(typeof document!=='undefined'){
+ const by=id=>document.getElementById(id),view=by('view'),dev=by('device'),controls=by('controls'),bar=by('bar'),seek=by('seek'),play=by('play'),note=by('note');
+ const sound=new Audio(),hasAudio=!!src; if(hasAudio)sound.src=src;
+ let active=false,playing=false,at=0,began=0,silent=!hasAudio,tick=0;
+ try{choice=Number(localStorage.getItem('hq-choice-v1'))||0}catch(e){}
+ device=innerWidth<660?0:innerWidth>1300?2:1;dev.selectedIndex=device;choose(choice);
+ function draw(){
+  if(!active)return;
+  view.className='film'+(device===0?' phone':'');
+  view.innerHTML=brief(at,device===0);seek.value=at;
+  play.textContent=playing?'Пауза':at>=31.95?'Повторить':'Продолжить';
+  document.querySelectorAll('[data-j]').forEach((el,j)=>el.setAttribute('aria-pressed',at>=cuts[j]&&at<cuts[j+1]))
+ }
+ function pause(){playing=false;sound.pause();clearInterval(tick);draw()}
+ function jump(v){at=v;began=performance.now()-at*1000;if(!silent)try{sound.currentTime=at}catch(e){}draw()}
+ function resume(){
+  if(at>=31.95)jump(0);playing=true;began=performance.now()-at*1000;
+  if(!silent)sound.play().catch(e=>{if(playing&&e.name!=='AbortError'){silent=true;began=performance.now()-at*1000;note.hidden=false;note.textContent='Браузер заблокировал звук. Идёт визуальный показ.'}});
+  clearInterval(tick);tick=setInterval(()=>{
+   at=silent?(performance.now()-began)/1000:sound.currentTime;
+   if(at>=31.98||(!silent&&sound.ended)){at=31.98;pause()}else draw()
+  },50);draw()
+ }
+ function toggle(){playing?pause():resume()}
+ function start(){active=true;bar.hidden=true;controls.hidden=false;note.hidden=hasAudio;if(!hasAudio)note.textContent='Демонстрация без персональных аудиозаписей';jump(0);resume()}
+ function stop(){pause();active=false;controls.hidden=true;bar.hidden=false;note.hidden=false;note.textContent='Демонстрационные данные. Доклад воспроизводит исходный пример.';render()}
+ globalThis.render=function(){
+  view.className='device'+device;view.innerHTML=drawScreen();
+  document.querySelectorAll('[data-l]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===choice))
+ }
+ function run(a){if(a==='voice'||a==='tab2')start();else act(a)}
+ dev.onchange=()=>{device=dev.selectedIndex;choose(choice);render()};
+ by('go').onclick=start;by('exit').onclick=stop;play.onclick=toggle;seek.oninput=()=>jump(+seek.value);
+ by('reset').onclick=()=>{try{localStorage.removeItem('hq-choice-v1')}catch(e){}location.reload()};
+ document.addEventListener('click',e=>{
+  let b=e.target.closest('button');
+  if(b&&b.dataset.l!==undefined){choose(+b.dataset.l);try{localStorage.setItem('hq-choice-v1',choice)}catch(e){}render()}
+  if(b&&b.dataset.j!==undefined)jump(cuts[+b.dataset.j]+.45);
+  let t=e.target.closest('[data-act]');if(t)run(t.dataset.act)
+ });
+ document.addEventListener('keydown',e=>{
+  if(active){if(e.key==='Escape')stop();if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}return}
+  if(e.key==='Escape'){overlay='';show=false;render()}else if(e.key==='Enter'&&e.target.dataset.act)run(e.target.dataset.act)
+ });
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)pause()});
+ render()
+}
+</script></html>
