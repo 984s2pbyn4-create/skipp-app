@@ -1,4 +1,4 @@
-const CACHE='skipp-ipad-hq-v701-2',files=['index.html','app.js','styles.css','premium-ui.css','premium-ui.js','voice64-index.js','manifest.json','icon-192.png','icon-180.png','icon-512.png','assets/skip-theme-muted.webp','assets/skip-theme-emerald.webp'];
+const CACHE='skipp-ipad-hq-v702-1',files=['index.html','app.js','styles.css','premium-ui.css','premium-ui.js','voice64-index.js','manifest.json','icon-192.png','icon-180.png','icon-512.png','assets/skip-theme-muted.webp','assets/skip-theme-emerald.webp'];
 async function notify(msg){for(const c of await clients.matchAll({includeUncontrolled:true}))c.postMessage(msg)}
 async function cacheApp(){
  const cache=await caches.open(CACHE);

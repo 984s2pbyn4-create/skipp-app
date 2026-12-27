@@ -4099,7 +4099,7 @@ function showOfflineNotice(message,kind='progress'){
 }
 async function offlineCacheState(){
  try{
-  const c=await caches.open('skipp-ipad-hq-v701-2');
+  const c=await caches.open('skipp-ipad-hq-v702-1');
   return {requiredReady:(await Promise.all(['index.html','app.js','styles.css','premium-ui.css','premium-ui.js','voice64-index.js','manifest.json','icon-192.png','icon-180.png','icon-512.png'].map(f=>c.match(f)))).every(Boolean)}
  }catch(e){return {requiredReady:false}}
 }
@@ -4516,17 +4516,18 @@ function storage500(value){
     req.onupgradeneeded=()=>req.result.createObjectStore('voice');
     req.onerror=()=>no(req.error);
     req.onsuccess=()=>{
-      const db=req.result,tx=db.transaction('voice',value===undefined?'readonly':'readwrite'),st=tx.objectStore('voice');
-      const op=value===undefined?st.get(1):value===null?st.delete(1):st.put(value,1);
+      try{const db=req.result,tx=db.transaction('voice',value===undefined?'readonly':'readwrite'),st=tx.objectStore('voice');
+      const op=value===undefined?st.get(1):value===null?st.delete(1):st.put(new Blob([value],{type:'application/json'}),1);
       tx.oncomplete=()=>{db.close();ok(op.result);};
-      tx.onabort=()=>{db.close();no(tx.error);};
+      tx.onabort=()=>{db.close();no(tx.error);};}catch(e){req.result.close();no(e)}
     };
   });
 }
+let padLoaded=false;
 const load500=true?storage500().catch(()=>null).then(async raw=>{
   if(bundled63)raw=await (await fetch('./voice63.json',{cache:'no-store'})).text();
-  if(raw)sound500.clips=await decode500(raw);
-}).catch(()=>{}):Promise.resolve();
+  if(raw)sound500.clips=await decode500(typeof raw==='string'?raw:await raw.text());
+}).catch(()=>{}).finally(()=>{padLoaded=true}):Promise.resolve();
 /* Approved, fixed speech. Keep just the legacy building blocks in memory. */
 const voice64Index=window.SKIPP_VOICE_64||{},voice64Cache=new Map();
 async function clip64(key){
@@ -6145,34 +6146,39 @@ function hqStart(greet=false,first=0){
  const pages=['Время','Просрочено','Сегодня','Далее'];
  const nativeMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
  let page=first,rows=[],cur=0,elapsed=0,limit=0,stamp=performance.now(),paused=false,closed=false,editing=false,voice=false,waiting=false,bad=0,audio=null,seq=0,nowPlaying=false,interval,listenTimer;
- const cleanupWake=wake64Stop().catch(()=>{});
+ wake64Stop().catch(()=>{});
  hush500();hqActive={quit:exit};
  const top=()=>SHEETS.length&&SHEETS[SHEETS.length-1].ov===root.parentElement;
  const safe=()=>!closed&&root.isConnected&&!guarded493()&&!document.hidden&&!SEC.decoy;
  find('.hq-who').textContent=name624();
  bar.innerHTML=pages.map((t,i)=>'<button data-r="p'+i+'">'+t+'</button>').join('');
  micButton.hidden=!nativeMic;
- function killAudio(){seq++;if(audio){audio.pause();audio.removeAttribute('src');audio.load();audio=null}nowPlaying=false}
+ let retry=false,lastKeys=[];
+ function killAudio(){retry=false;seq++;if(audio){audio.pause();audio.removeAttribute('src');audio.load();audio=null}nowPlaying=false}
  function stopMic(){voice=false;clearTimeout(listenTimer);if(waiting)liveRec?.abort();micButton.textContent="Сказать команду";micButton.setAttribute('aria-pressed','false')}
  function dispose(){if(closed)return;closed=true;killAudio();stopMic();clearInterval(interval);document.removeEventListener("visibilitychange",hide);if(hqActive?.remind&&!guarded493())setTimeout(backupReminder,500);hqActive=null}
  function exit(){if(top())closeSheet();else dispose()}
  function hide(){if(document.hidden){pause();stopMic()}}
  document.addEventListener('visibilitychange',hide);
- function sayError(){info.textContent='Звук недоступен. Доклад продолжается на экране.'}
+ function sayError(){
+  if(!safe()||!top())return;
+  pause();info.textContent='Нет звука. Нажмите «Повторить звук» или смените режим в «Голос Сержанта».';
+  toggle.textContent='Повторить звук';retry=true
+ }
  async function speak(keys){
-  killAudio();const n=seq;
-  if(!keys.length||!sound500.enabled||!sound500.level)return;
+  killAudio();lastKeys=keys;const n=seq;
+  if(!keys.length)return;if(!sound500.enabled||!sound500.level){info.textContent='Звук выключен. Проверьте раздел «Голос Сержанта».';return}
   try{
-   await cleanupWake;await load500;
+   if(!padLoaded)await load500;
    if(!safe()||n!==seq||!top())return;
-   if(!sound500.clips){
+   if(!sound500.clips||pref493('padOutput','media')==='system'){
     const text=keys.filter(k=>k!=='_').map(k=>voice64Index[k]?.text||'').join(' ');
     const a=audio=padSpeech(text);
     a.onended=()=>{if(n===seq)nowPlaying=false};a.onerror=()=>{if(n===seq){nowPlaying=false;sayError()}};
     if(!paused){nowPlaying=true;await a.play()}
     return
    }
-   await prime64(keys);
+   if(keys.some(k=>k!=='_'&&!sound500.clips[k]))await prime64(keys);
    if(!safe()||n!==seq||!top())return;
    const data=audio51(keys);if(!data)throw Error();
    const a=audio=padAudio(data,sound500.level/100);
@@ -6188,7 +6194,7 @@ function hqStart(greet=false,first=0){
  }
  function resume(){
   if(!safe()||editing||!top())return;
-  stamp=performance.now();paused=false;toggle.textContent='Пауза';
+  stamp=performance.now();paused=false;toggle.textContent='Пауза';if(retry){commands();speak(lastKeys);return}
   if(audio&&!audio.ended&&audio.paused){nowPlaying=true;audio.play().catch(()=>{nowPlaying=false;sayError()})}
  }
  function commands(){
@@ -6322,8 +6328,27 @@ function hqStart(greet=false,first=0){
 }
 
 const PAD_SIZE=70980392;
-let padAudioContext,liveRec;
+let padAudioContext,liveRec,padMedia;
+function padSession(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+}
+function padAudio(data,vol){
+ padSession();
+ if(pref493('padOutput','media')==='web'&&padAudioContext)return padWeb(data,vol);
+ const m=padMedia||(padMedia=new Audio());
+ const url=URL.createObjectURL(new Blob([b64d(data)],{type:'audio/wav'}));
+ let disposed=false;
+ const a={volume:vol,get paused(){return m.paused},get ended(){return disposed||m.ended},
+ play(){if(disposed)return Promise.resolve();return m.play()},
+ pause(){if(!disposed)m.pause()},
+ removeAttribute(){if(disposed)return;disposed=true;m.onended=m.onerror=null;m.pause();m.removeAttribute('src');URL.revokeObjectURL(url)},load(){}};
+ m.onended=()=>a.onended?.();m.onerror=()=>a.onerror?.();
+ try{m.volume=vol}catch{}
+ m.src=url;return a
+}
 function audioReadyPad(){
+ if(pref493('padOutput','media')!=='web')return;
+ padSession();
  const AC=window.AudioContext||window.webkitAudioContext;
  if(!AC)return;
  try{
@@ -6333,7 +6358,7 @@ function audioReadyPad(){
 }
 document.addEventListener('touchend',audioReadyPad,{passive:true});
 document.addEventListener('click',audioReadyPad,true);
-function padAudio(data,vol){
+function padWeb(data,vol){
  const ctx=padAudioContext;
  if(!ctx)return new Audio('data:audio/wav;base64,'+data);
  const bytes=b64d(data),raw=new Int16Array(bytes.buffer,44);
@@ -6343,7 +6368,7 @@ function padAudio(data,vol){
  const a={volume:vol,paused:true,ended:false,
   async play(){
    if(!a.paused||a.ended)return;
-   if(ctx.state!=='running')await ctx.resume();
+   if(ctx.state!=='running')await Promise.race([ctx.resume(),new Promise((_,no)=>setTimeout(()=>no(Error('audio')),1800))]);
    if(a.ended)return;
    const node=source=ctx.createBufferSource(),gain=ctx.createGain();
    gain.gain.value=a.volume;node.buffer=buf;node.connect(gain);gain.connect(ctx.destination);
@@ -6356,15 +6381,17 @@ function padAudio(data,vol){
 }
 function padSpeech(phrase){
  const api=window.speechSynthesis;
- let started=false,u;
+ let started=false,u,watch;
  const a={paused:true,ended:false,async play(){
-  if(!api)throw Error();
+  if(!api||!phrase)throw Error();padSession();
   a.paused=false;
   if(started){api.resume();return}
   started=true;u=new SpeechSynthesisUtterance(phrase);u.lang='ru-RU';u.volume=sound500.level/100;
-  u.onend=()=>{a.ended=true;a.onended?.()};u.onerror=()=>{a.ended=true;a.onerror?.()};
-  api.cancel();api.resume();api.speak(u)
- },pause(){if(started&&!a.ended)api.pause();a.paused=true},removeAttribute(){if(started&&!a.ended)api.cancel();a.ended=true},load(){}};
+  u.onstart=()=>clearTimeout(watch);
+  u.onend=()=>{clearTimeout(watch);a.ended=true;a.onended?.()};u.onerror=()=>{clearTimeout(watch);a.ended=true;a.onerror?.()};
+  watch=setTimeout(()=>{if(!a.paused&&!a.ended&&!api.speaking){a.ended=true;api.cancel();a.onerror?.()}},3000);
+  if(api.speaking||api.pending)api.cancel();if(api.paused)api.resume();api.speak(u)
+ },pause(){if(started&&!a.ended)api.pause();a.paused=true},removeAttribute(){clearTimeout(watch);if(u)u.onend=u.onerror=null;if(started&&!a.ended)api.cancel();a.ended=true},load(){}};
  return a
 }
 function padRecognize(){
@@ -6380,14 +6407,33 @@ function padRecognize(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)liveRec?.abort()});
 function padVoiceSettings(){
- const sh=openSheet(head('Сержант · iPad')+'<div class="sh-b"><label class="fld">Имя помощника<input id="padname" maxlength="24"></label><button class="btn" id="padnameSave">Сохранить имя</button><div class="btn-row"><button class="btn" id="padvoice"></button><button class="btn" id="padtest">Проверить</button></div><label class="fld">Громкость<input id="padlevel" type="range" min="0" max="100"></label><p id="padstatus" role="status"></p><input hidden type="file" id="padfile" accept=".json,application/json"><button class="btn primary" id="padopen">Загрузить голос</button><button class="btn" id="padremove">Убрать пакет с iPad</button><p class="hint">Выберите SKiPP_Voice_610.json в «Файлах». Записи сохраняются только в этом браузере. Без пакета доклад читает системный голос. Для голосовой команды нажмите «Сказать команду» в докладе. Имя можно произнести перед командой. Кнопка доступна при поддержке распознавания речи.</p></div>',{small:true,onClose:()=>{hush500();window.speechSynthesis?.cancel()}});
+ let test;
+ function stopTest(){if(test){test.onended=test.onerror=null;test.removeAttribute('src');test=null}}
+ const sh=openSheet(head('Сержант · iPad 7.0.2')+'<div class="sh-b"><label class="fld">Имя помощника<input id="padname" maxlength="24"></label><button class="btn" id="padnameSave">Сохранить имя</button><div class="btn-row"><button class="btn" id="padvoice"></button></div><label class="fld">Воспроизведение<select id="padmode"><option value="media">Записи · плеер iPad</option><option value="web">Записи · Web Audio</option><option value="system">Системный голос iPad</option></select></label><button class="btn primary" id="padtest">Проверить звук</button><p class="hint" id="padresult" role="status"></p><label class="fld">Громкость<input id="padlevel" type="range" min="0" max="100"></label><p id="padstatus" role="status"></p><input hidden type="file" id="padfile" accept=".json,application/json"><button class="btn primary" id="padopen">Загрузить голос</button><button class="btn" id="padremove">Убрать пакет с iPad</button><p class="hint">Выберите SKiPP_Voice_610.json в «Файлах». Записи сохраняются только в этом браузере. Без пакета доклад читает системный голос. Для голосовой команды нажмите «Сказать команду» в докладе. Имя можно произнести перед командой. Кнопка доступна при поддержке распознавания речи.</p></div>',{small:true,onClose:()=>{stopTest();hush500();window.speechSynthesis?.cancel()}});
  const el=k=>$('#pad'+k,sh);
- function status(){el('status').textContent=sound500.clips?'Подключено записей · '+Object.keys(sound500.clips).length:'Системный голос iPad';el('remove').hidden=!sound500.clips;el('voice').textContent=sound500.enabled?'Звук включён':'Звук выключен'}
+ function status(){el('status').textContent=!padLoaded?'Загрузка голоса…':sound500.clips?'Подключено записей · '+Object.keys(sound500.clips).length:'Записи не подключены · системный голос iPad';el('remove').hidden=!sound500.clips;el('voice').textContent=sound500.enabled?'Звук включён':'Звук выключен'}
  el('name').value=name624();el('nameSave').onclick=()=>{const v=cleanName624(el('name').value);if(!v)return toast('Введите одно имя русскими буквами');put493('name624',v);render();toast('Имя сохранено')};
  el('level').value=sound500.level;el('level').oninput=e=>{sound500.level=+e.target.value;put493('voiceVolume',String(sound500.level))};
  el('voice').onclick=()=>{sound500.enabled=!sound500.enabled;put493('voice',sound500.enabled?'on':'off');status()};
- el('test').onclick=()=>{if(!sound500.enabled)return toast('Включите звук');if(sound500.clips)play500('ready1',true);else padSpeech('На связи, командир').play().catch(()=>toast('Голос недоступен'))};
- el('open').onclick=()=>el('file').click();
+ const mode=el('mode'),result=el('result');
+ mode.value=pref493('padOutput','media');
+ mode.onchange=()=>{stopTest();put493('padOutput',mode.value);result.textContent='Нажмите «Проверить звук».'};
+ el('test').disabled=!padLoaded;
+ el('test').onclick=()=>{
+  stopTest();hush500();
+  if(!sound500.enabled||!sound500.level){result.textContent='Включите звук и увеличьте громкость.';return}
+  const clip=mode.value!=='system'&&sound500.clips?.ready1;
+  const fail=()=>{stopTest();result.textContent='Не удалось запустить звук. Выберите другой режим выше.'};
+  try{
+   const a=test=clip?padAudio(clip,sound500.level/100):padSpeech('На связи, командир');
+   result.textContent=clip?'Запись Сержанта · «Да, командир!»':'Системный голос · «На связи, командир»';
+   a.onended=()=>{stopTest();result.textContent+=' Если не слышно, проверьте громкость iPad и смените режим.'};
+   a.onerror=fail;
+   Promise.resolve(a.play()).catch(()=>{if(test===a)fail()});
+   setTimeout(()=>{if(test===a)fail()},6500)
+  }catch{fail()}
+ };
+  el('open').onclick=()=>el('file').click();
  el('file').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   e.target.value='';el('open').disabled=true;el('status').textContent='Проверяю записи…';
@@ -6395,11 +6441,13 @@ function padVoiceSettings(){
    if(f.size!==PAD_SIZE)throw Error();
    await load500;const raw=await f.text();const clips=await decode500(raw);
    if(!sh.isConnected||guarded493())return;
-   await storage500(raw);sound500.clips=clips;status();render()
+   let saved=true;try{await storage500(raw)}catch{saved=false}
+   sound500.clips=clips;mode.value='media';put493('padOutput','media');status();render();
+   result.textContent=saved?'Голос подключён. Нажмите «Проверить звук».':'Не удалось сохранить пакет. До закрытия приложения голос доступен.'
   }catch(e){el('status').textContent='Проверьте файл SKiPP_Voice_610.json и свободное место.'}finally{el('open').disabled=false}
  };
  el('remove').onclick=async()=>{if(await confirmDlg('Убрать локальный голосовой пакет? Исходный файл сохранится.','Убрать')){await storage500(null);sound500.clips=null;status();render()}};
- status();load500.then(status)
+ status();load500.then(()=>{status();el('test').disabled=false})
 }
 
 startApp().catch(err => { setReadOnly(err); console.error('Ошибка запуска',err); });
