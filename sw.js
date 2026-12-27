@@ -110,6 +110,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(req.url);
   if(url.origin!==self.location.origin||!url.pathname.startsWith(new URL(self.registration.scope).pathname))return;
   if(VIDEO_PATHS.has(url.pathname)&&req.headers.has('range'))return;
+  if(url.pathname.startsWith(new URL('ipad/',self.registration.scope).pathname))return;
   if(req.mode==='navigate'){
     event.respondWith((async()=>{
       const cache=await caches.open(SHELL_CACHE);
